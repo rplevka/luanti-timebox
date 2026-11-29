@@ -133,6 +133,42 @@ def heartbeat_session(
     return HeartbeatResult(remaining, remaining <= 0)
 
 
+def settle_closed_session(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    session: sqlite3.Row,
+    reported_elapsed_seconds: int | None,
+    now: int,
+) -> EndResult:
+    balance = get_balance(conn, session["kid_id"])
+    charged_so_far = int(session["charged_seconds"])
+    ended_at = session["ended_at"]
+    if reported_elapsed_seconds is None or ended_at is None:
+        return EndResult(balance, charged_so_far)
+    if now - int(ended_at) > settings.settlement_window_seconds:
+        return EndResult(balance, charged_so_far)
+
+    reported = max(0, int(reported_elapsed_seconds))
+    allowance = int(session["allowance_seconds"])
+    close_reason = session["close_reason"]
+    if close_reason == "stale":
+        target = min(reported, allowance)
+    elif close_reason == "replaced":
+        target = min(reported, int(ended_at) - int(session["started_at"]), allowance)
+    else:
+        return EndResult(balance, charged_so_far)
+
+    unbilled = max(0, target - charged_so_far)
+    charged = charge_usage(conn, session["kid_id"], unbilled, session["id"], now)
+    new_charged = charged_so_far + charged
+    if charged:
+        conn.execute(
+            "UPDATE sessions SET charged_seconds = ? WHERE id = ?",
+            (new_charged, session["id"]),
+        )
+    return EndResult(get_balance(conn, session["kid_id"]), new_charged)
+
+
 def _settle_closed_session(
     conn: sqlite3.Connection,
     settings: Settings,
@@ -140,11 +176,21 @@ def _settle_closed_session(
     reported_elapsed_seconds: int | None,
     now: int,
 ) -> EndResult:
-    # Task 5 replaces this with the full stale/replaced settlement rules.
-    return EndResult(
-        remaining_seconds=get_balance(conn, session["kid_id"]),
-        charged_seconds=int(session["charged_seconds"]),
+    return settle_closed_session(
+        conn, settings, session, reported_elapsed_seconds, now
     )
+
+
+def reap_stale_sessions(
+    conn: sqlite3.Connection, settings: Settings, now: int
+) -> int:
+    rows = conn.execute(
+        "SELECT * FROM sessions WHERE ended_at IS NULL AND last_heartbeat_at < ?",
+        (now - settings.stale_after_seconds,),
+    ).fetchall()
+    for session in rows:
+        _close_session(conn, settings, session, now, "stale")
+    return len(rows)
 
 
 def end_session(
