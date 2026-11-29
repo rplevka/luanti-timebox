@@ -96,7 +96,7 @@
       return Math.floor(seconds / 60);
     }
 
-    function renderKid(kid) {
+    function renderKid(kid, playing) {
       const names = kid.names.map((name) => `
         <span class="name">${esc(name.luanti_name)}
           <button data-action="remove-name" data-name="${esc(name.luanti_name)}" title="Remove">×</button>
@@ -110,7 +110,12 @@
             </div>
             <button data-action="toggle-active">${kid.active ? "Disable" : "Enable"}</button>
           </div>
+          <div>${playing ? '<span class="ok">Playing now</span>' : '<span class="muted">Not playing</span>'}</div>
           <div class="balance">${minutes(kid.balance_seconds)} minutes</div>
+          <div class="row">
+            <input class="display-name" value="${esc(kid.display_name)}">
+            <button data-action="rename">Rename</button>
+          </div>
           <div class="names">${names || '<span class="muted">No Luanti names</span>'}</div>
           <div class="row">
             <input class="new-name" placeholder="Add Luanti name">
@@ -130,8 +135,9 @@
         </div>`;
     }
 
-    function render(kids) {
-      kidsEl.innerHTML = kids.map(renderKid).join("") || '<p class="muted">No kids yet.</p>';
+    function render(kids, playing) {
+      kidsEl.innerHTML = kids.map((kid) => renderKid(kid, playing.has(kid.id))).join("")
+        || '<p class="muted">No kids yet.</p>';
     }
 
     async function loadKids() {
@@ -140,8 +146,12 @@
         return;
       }
       try {
-        const kids = await api("/v1/admin/kids");
-        render(kids);
+        const [kids, sessions] = await Promise.all([
+          api("/v1/admin/kids"),
+          api("/v1/admin/sessions?active=true"),
+        ]);
+        const playing = new Set(sessions.map((session) => session.kid_id));
+        render(kids, playing);
         setStatus(`Loaded ${kids.length} kid(s).`);
       } catch (error) {
         setStatus(error.message, true);
@@ -207,6 +217,12 @@
           const input = card.querySelector(".new-name");
           await api(`/v1/admin/kids/${encodeURIComponent(kidId)}/names`, {
             method: "POST", body: JSON.stringify({ luanti_name: input.value.trim() }),
+          });
+          await loadKids();
+        } else if (action === "rename") {
+          const input = card.querySelector(".display-name");
+          await api(`/v1/admin/kids/${encodeURIComponent(kidId)}`, {
+            method: "PATCH", body: JSON.stringify({ display_name: input.value.trim() }),
           });
           await loadKids();
         } else if (action === "remove-name") {

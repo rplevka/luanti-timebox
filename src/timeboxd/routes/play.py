@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request
 
 from ..auth import require_mod_token
+from ..errors import ApiError
 from ..schemas import EndSessionRequest, HeartbeatRequest, StartSessionRequest
 from ..sessions import end_session, heartbeat_session, start_session
 
@@ -15,15 +16,23 @@ def start(
     request: Request,
     _: None = Depends(require_mod_token),
 ) -> dict:
+    no_time = None
     with request.app.state.db.transaction() as conn:
-        result = start_session(
-            conn,
-            request.app.state.settings,
-            body.luanti_name,
-            body.client_id,
-            body.world_name,
-            request.app.state.clock(),
-        )
+        try:
+            result = start_session(
+                conn,
+                request.app.state.settings,
+                body.luanti_name,
+                body.client_id,
+                body.world_name,
+                request.app.state.clock(),
+            )
+        except ApiError as exc:
+            if exc.code != "no_time":
+                raise
+            no_time = exc
+    if no_time is not None:
+        raise no_time
     return {
         "session_id": result.session_id,
         "remaining_seconds": result.remaining_seconds,

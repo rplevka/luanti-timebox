@@ -1,0 +1,77 @@
+local Harness = dofile("tests/mod/lifecycle_harness.lua")
+
+local function fresh()
+    os.execute("rm -rf /tmp/timebox-lifecycle")
+    return Harness.new().load()
+end
+
+-- The next heartbeat after "1 second left" must wait one second, then do the
+-- final heartbeat and kick. It must not kick immediately.
+do
+    local h = fresh()
+    h.http.queue = {
+        {succeeded = true, code = 201, data = {session_id = "s1", remaining_seconds = 20, heartbeat_seconds = 30}},
+        {succeeded = true, code = 200, data = {remaining_seconds = 1, stop = false}},
+        {succeeded = true, code = 200, data = {remaining_seconds = 0, stop = true}},
+    }
+    h.join("kid1")
+    assert(h.next_delay() == 20, "start should schedule 20s, got " .. tostring(h.next_delay()))
+    h.run_next()
+    assert(#h.kicks == 0, "must not kick while one second remains")
+    assert(h.next_delay() == 1, "final heartbeat should be scheduled in 1s, got " .. tostring(h.next_delay()))
+    h.run_next()
+    assert(#h.kicks == 1, "must kick after the final stop")
+end
+
+-- A stale 410 must settle the old session with its elapsed time before
+-- starting a new one.
+do
+    local h = fresh()
+    h.http.queue = {
+        {succeeded = true, code = 201, data = {session_id = "s1", remaining_seconds = 100, heartbeat_seconds = 30}},
+        {succeeded = true, code = 410, data = {error = "session_closed", close_reason = "stale"}},
+        {succeeded = true, code = 200, data = {remaining_seconds = 100, charged_seconds = 30}},
+        {succeeded = true, code = 201, data = {session_id = "s2", remaining_seconds = 70, heartbeat_seconds = 30}},
+    }
+    h.join("kid1")
+    h.run_next()
+    assert(#h.http.requests == 4, "expected start, heartbeat, end, start; got " .. #h.http.requests)
+    assert(h.http.requests[3].url:match("/end$"), "third request must be the old session end")
+    assert(h.http.requests[3].data.reported_elapsed_seconds > 0, "end must report elapsed time")
+    assert(h.http.requests[4].url:match("/sessions$"), "fourth request must be the new start")
+    assert(h.next_delay() ~= nil, "new session should schedule a heartbeat")
+end
+
+-- If the stale restart start fails with a network error, keep the local
+-- deadline and retry instead of kicking immediately.
+do
+    local h = fresh()
+    h.http.queue = {
+        {succeeded = true, code = 201, data = {session_id = "s1", remaining_seconds = 100, heartbeat_seconds = 30}},
+        {succeeded = true, code = 410, data = {error = "session_closed", close_reason = "stale"}},
+        {succeeded = true, code = 200, data = {remaining_seconds = 100, charged_seconds = 30}},
+        {succeeded = false, timeout = true},
+    }
+    h.join("kid1")
+    h.run_next()
+    assert(#h.kicks == 0, "network failure during stale restart must not kick")
+    assert(h.next_delay() ~= nil, "stale restart should schedule a retry")
+end
+
+-- Joining and leaving while the start request is in flight must not leave a
+-- heartbeat loop running for an offline player.
+do
+    local h = fresh()
+    h.http.manual = true
+    h.join("kid1")
+    assert(#h.http.pending == 1, "start request should be pending")
+    h.leave("kid1")
+    h.http.respond({
+        succeeded = true,
+        code = 201,
+        data = {session_id = "s1", remaining_seconds = 100, heartbeat_seconds = 30},
+    })
+    assert(#h.http.pending == 1, "offline start should immediately end the session")
+    assert(h.http.requests[#h.http.requests].url:match("/end$"), "last request must be end")
+    assert(h.next_delay() == nil, "no heartbeat should be scheduled for an offline player")
+end

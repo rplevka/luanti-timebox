@@ -105,3 +105,36 @@ def test_missing_token_returns_401(client):
     )
     assert resp.status_code == 401
     assert resp.json() == {"error": "invalid_token"}
+
+
+def test_no_time_after_replacement_commits_usage(
+    client, settings, kid, db, clock
+):
+    client.post(
+        "/v1/kids/kid1/adjustments",
+        headers=auth(settings.admin_token),
+        json={"seconds": -580, "reason": "test", "idempotency_key": "a1"},
+    )
+    first = client.post(
+        "/v1/play/sessions",
+        headers=auth(settings.mod_token),
+        json={"luanti_name": "kid1", "client_id": "c1"},
+    )
+    assert first.status_code == 201
+    clock.advance(25)
+    second = client.post(
+        "/v1/play/sessions",
+        headers=auth(settings.mod_token),
+        json={"luanti_name": "kid1", "client_id": "c1"},
+    )
+    assert second.status_code == 403
+    assert second.json() == {"error": "no_time"}
+
+    kids = client.get("/v1/admin/kids", headers=auth(settings.admin_token)).json()
+    assert kids[0]["balance_seconds"] == 0
+    sessions = client.get(
+        "/v1/admin/sessions", headers=auth(settings.admin_token)
+    ).json()
+    assert sessions[0]["close_reason"] == "replaced"
+    assert sessions[0]["ended_at"] is not None
+

@@ -18,3 +18,10 @@ def test_health_requires_admin_token(client, settings):
     assert client.get("/v1/admin/health").status_code == 401
     resp = client.get("/v1/admin/health", headers=auth(settings.admin_token))
     assert resp.json() == {"status": "ok"}
+
+
+def test_admin_page_has_session_and_rename_controls(client):
+    text = client.get("/admin").text
+    assert "active=true" in text
+    assert "Rename" in text
+

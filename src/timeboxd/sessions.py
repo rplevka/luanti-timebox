@@ -28,7 +28,9 @@ class EndResult:
     charged_seconds: int
 
 
-def _resolve_kid(conn: sqlite3.Connection, luanti_name: str) -> str:
+def _resolve_kid(
+    conn: sqlite3.Connection, luanti_name: str, require_active: bool = True
+) -> str:
     row = conn.execute(
         "SELECT k.id, k.active FROM kid_names n "
         "JOIN kids k ON k.id = n.kid_id WHERE n.luanti_name = ?",
@@ -36,7 +38,7 @@ def _resolve_kid(conn: sqlite3.Connection, luanti_name: str) -> str:
     ).fetchone()
     if row is None:
         raise ApiError(403, "unknown_player")
-    if not int(row["active"]):
+    if require_active and not int(row["active"]):
         raise ApiError(403, "inactive_player")
     return str(row["id"])
 
@@ -206,7 +208,7 @@ def end_session(
     ).fetchone()
     if session is None:
         raise ApiError(404, "not_found")
-    kid_id = _resolve_kid(conn, luanti_name)
+    kid_id = _resolve_kid(conn, luanti_name, require_active=False)
     if session["kid_id"] != kid_id:
         raise ApiError(403, "unknown_player")
     if session["ended_at"] is not None:

@@ -37,3 +37,8 @@ def test_lua_sources_compile() -> None:
     ):
         lua.execute(f'assert(loadfile("{ROOT / path}"))')
 
+
+def test_lifecycle_lua() -> None:
+    _run("tests/mod/test_lifecycle.lua")
+
+

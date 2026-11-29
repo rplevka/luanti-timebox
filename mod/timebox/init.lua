@@ -45,6 +45,7 @@ local players = {}
 local begin
 local schedule
 local heartbeat
+local recover_stale
 
 local function now_us()
     return core.get_us_time()
@@ -70,8 +71,12 @@ end
 
 local function remaining_seconds(session)
     return math.max(
-        0, math.floor((session.deadline_us - now_us()) / 1000000)
+        0, math.ceil((session.deadline_us - now_us()) / 1000000)
     )
+end
+
+local function online(name)
+    return core.get_player_by_name(name) ~= nil
 end
 
 local function kick(name, message)
@@ -99,12 +104,45 @@ local function end_session(name, session)
     )
 end
 
+function recover_stale(name, session)
+    state.write_pending(name, pending_data(name, session))
+    api.finish(
+        session.session_id,
+        name,
+        elapsed_seconds(session),
+        function(result, err)
+            if err ~= nil and err ~= "not_found" then
+                local remaining = remaining_seconds(session)
+                if remaining <= 0 then
+                    players[name] = nil
+                    UI.clear(name)
+                    kick(name, "Time's up. Ask a parent to add minutes.")
+                    return
+                end
+                session.heartbeat_job = core.after(
+                    math.min(heartbeat_seconds, remaining),
+                    function()
+                        recover_stale(name, session)
+                    end
+                )
+                return
+            end
+
+            state.clear_pending(name)
+            players[name] = nil
+            UI.clear(name)
+            begin(name, session)
+        end
+    )
+end
+
 function heartbeat(name)
     local session = players[name]
     if not session then
         return
     end
     session.heartbeat_job = nil
+    persist(name, session)
     api.heartbeat(session.session_id, name, function(result, err)
         local current = players[name]
         if not current or current.session_id ~= session.session_id then
@@ -127,11 +165,11 @@ function heartbeat(name)
         if err == "session_closed" then
             local reason = result and result.close_reason
             if reason == "stale" then
+                recover_stale(name, current)
+            else
                 players[name] = nil
                 UI.clear(name)
                 state.clear_pending(name)
-                begin(name)
-            else
                 kick(
                     name,
                     reason == "replaced"
@@ -143,13 +181,23 @@ function heartbeat(name)
         end
 
         if err == "not_found" then
+            players[name] = nil
+            UI.clear(name)
             state.clear_pending(name)
             kick(name, "Your timebox session is missing. Ask a parent.")
             return
         end
 
-        if err == "unknown_player" or err == "inactive_player" then
+        if err == "unknown_player" then
+            players[name] = nil
+            UI.clear(name)
+            state.clear_pending(name)
             kick(name, "Ask a parent to set up your Luanti account.")
+            return
+        end
+
+        if err == "inactive_player" then
+            kick(name, "Ask a parent to check your timebox account.")
             return
         end
 
@@ -184,7 +232,7 @@ function schedule(name)
     end
     local remaining = remaining_seconds(session)
     if remaining <= 0 then
-        kick(name, "Time's up. Ask a parent to add minutes.")
+        heartbeat(name)
         return
     end
     session.heartbeat_job = core.after(
@@ -203,18 +251,28 @@ local function on_started(name, result)
         remaining = result.remaining_seconds,
         heartbeat_job = nil,
     }
+
+    if not online(name) then
+        end_session(name, session)
+        return
+    end
+
     players[name] = session
     persist(name, session)
     UI.update_hud(name, result.remaining_seconds)
     schedule(name)
 end
 
-function begin(name)
+function begin(name, fallback)
+    if not online(name) then
+        return
+    end
     api.start(name, client_id, world_name, function(result, err)
         if err == nil then
             on_started(name, result)
             return
         end
+
         if err == "no_time" then
             kick(name, "No time left. Ask a parent to add minutes.")
         elseif err == "already_playing" then
@@ -227,6 +285,29 @@ function begin(name)
         elseif err == "invalid_token" then
             core.log("error", "[timebox] invalid MOD_TOKEN")
             kick(name, "Timebox is not configured. Ask a parent.")
+        elseif
+            fallback
+            and (
+                err == "network"
+                or err == "timeout"
+                or (type(err) == "string" and err:match("^http_5"))
+            )
+        then
+            local remaining = remaining_seconds(fallback)
+            if remaining <= 0 then
+                players[name] = nil
+                UI.clear(name)
+                kick(name, "Time's up. Ask a parent to add minutes.")
+                return
+            end
+            players[name] = fallback
+            UI.update_hud(name, remaining)
+            fallback.heartbeat_job = core.after(
+                math.min(heartbeat_seconds, remaining),
+                function()
+                    begin(name, fallback)
+                end
+            )
         else
             kick(name, "The time server is unavailable. Try again later.")
         end

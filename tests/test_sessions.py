@@ -121,3 +121,14 @@ def test_credit_during_session_extends_allowance(db, settings, kid_id):
         second = heartbeat_session(conn, settings, started.session_id, "kid1", 1120)
         assert second.remaining_seconds == 0
         assert second.stop is True
+
+
+def test_end_works_for_inactive_kid(db, settings, kid_id):
+    with db.transaction() as conn:
+        credit(conn, kid_id, 600, "test", "key-1", 1000)
+        started = start_session(conn, settings, "kid1", "client-a", None, 1000)
+        conn.execute("UPDATE kids SET active = 0 WHERE id = ?", (kid_id,))
+        result = end_session(conn, settings, started.session_id, "kid1", None, 1060)
+        assert result.charged_seconds == 60
+        assert result.remaining_seconds == 540
+
