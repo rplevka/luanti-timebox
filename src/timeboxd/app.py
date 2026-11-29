@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .clock import Clock, utc_now
@@ -8,7 +9,7 @@ from .config import Settings
 from .db import Database
 from .errors import ApiError
 from .ledger import verify_balances
-from .routes import play
+from .routes import admin, credits, play
 
 
 def create_app(
@@ -35,5 +36,15 @@ def create_app(
             content={"error": exc.code, **exc.extra},
         )
 
+    @app.exception_handler(RequestValidationError)
+    async def validation_error_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=422, content={"error": "validation_error"}
+        )
+
     app.include_router(play.router)
+    app.include_router(admin.router)
+    app.include_router(credits.router)
     return app
