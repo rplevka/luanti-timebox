@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import pytest
+from fastapi.testclient import TestClient
 
+from timeboxd.app import create_app
 from timeboxd.config import Settings
 from timeboxd.db import Database
+from timeboxd.ledger import credit
 
 
 class FakeClock:
@@ -53,3 +56,28 @@ def kid_id(db: Database) -> str:
             ("kid1", "kid1", 1000),
         )
     return "kid1"
+
+
+@pytest.fixture
+def kid(db: Database, kid_id: str) -> str:
+    with db.transaction() as conn:
+        credit(conn, kid_id, 600, "test", "seed-kid", 1000)
+    return kid_id
+
+
+@pytest.fixture
+def client(settings: Settings, db: Database, clock: FakeClock) -> TestClient:
+    app = create_app(settings=settings, db=db, clock=clock, start_reaper=False)
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def started(client: TestClient, settings: Settings, kid: str) -> dict:
+    response = client.post(
+        "/v1/play/sessions",
+        headers={"Authorization": f"Bearer {settings.mod_token}"},
+        json={"luanti_name": "kid1", "client_id": "c1"},
+    )
+    assert response.status_code == 201
+    return response.json()
