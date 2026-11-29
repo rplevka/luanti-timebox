@@ -1,0 +1,17 @@
+services:
+  timeboxd:
+    build: .
+    ports:
+      - "8088:8088"
+    volumes:
+      - ./data:/data
+    environment:
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN}
+      MOD_TOKEN: ${MOD_TOKEN:?set MOD_TOKEN}
+      CREDIT_TOKEN: ${CREDIT_TOKEN:-}
+      TIMEBOX_DB_PATH: /data/timebox.db
+      HEARTBEAT_SECONDS: "30"
+      STALE_AFTER_SECONDS: "90"
+      REAPER_GRACE_SECONDS: "30"
+      SETTLEMENT_WINDOW_SECONDS: "86400"
+    restart: unless-stopped

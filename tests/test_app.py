@@ -1,0 +1,20 @@
+def auth(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_admin_page_is_served(client):
+    resp = client.get("/admin")
+    assert resp.status_code == 200
+    assert "Timebox Admin" in resp.text
+
+
+def test_root_redirects_to_admin(client):
+    resp = client.get("/", follow_redirects=False)
+    assert resp.status_code in (302, 307)
+    assert resp.headers["location"] == "/admin"
+
+
+def test_health_requires_admin_token(client, settings):
+    assert client.get("/v1/admin/health").status_code == 401
+    resp = client.get("/v1/admin/health", headers=auth(settings.admin_token))
+    assert resp.json() == {"status": "ok"}

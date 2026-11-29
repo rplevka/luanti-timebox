@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Timebox Admin</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 1.25rem; max-width: 960px; margin-inline: auto; }
+    h1 { margin-top: 0; }
+    .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+    input, button { font: inherit; padding: .45rem .6rem; border-radius: .4rem; border: 1px solid #8888; }
+    button { cursor: pointer; }
+    button.primary { background: #2563eb; color: white; border-color: #2563eb; }
+    button.danger { color: #b91c1c; }
+    .card { border: 1px solid #8884; border-radius: .75rem; padding: 1rem; margin: 1rem 0; }
+    .muted { opacity: .7; }
+    .balance { font-size: 1.5rem; font-weight: 700; }
+    .names { display: flex; gap: .35rem; flex-wrap: wrap; margin: .5rem 0; }
+    .name { background: #8882; border-radius: 999px; padding: .2rem .6rem; display: inline-flex; gap: .4rem; align-items: center; }
+    .name button { padding: 0 .25rem; border: 0; background: transparent; color: inherit; }
+    .grant { display: flex; gap: .35rem; flex-wrap: wrap; margin: .5rem 0; }
+    .ledger { margin-top: .75rem; font-size: .85rem; }
+    .ledger table { border-collapse: collapse; width: 100%; }
+    .ledger td, .ledger th { text-align: left; padding: .2rem .4rem; border-bottom: 1px solid #8883; }
+    #status { min-height: 1.2rem; }
+    .error { color: #b91c1c; }
+    .ok { color: #15803d; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <h1>Timebox Admin</h1>
+
+  <div class="row">
+    <label for="token">Admin token</label>
+    <input id="token" type="password" autocomplete="current-password" placeholder="ADMIN_TOKEN">
+    <button id="load" class="primary">Load</button>
+    <button id="forget">Forget</button>
+  </div>
+  <p id="status" class="muted"></p>
+
+  <div class="card">
+    <h2>Add kid</h2>
+    <form id="add-kid" class="row">
+      <input name="id" placeholder="id (kid1)" required pattern="[a-z0-9][a-z0-9_-]{0,31}">
+      <input name="display_name" placeholder="Display name" required>
+      <input name="luanti_name" placeholder="First Luanti name (optional)">
+      <button class="primary" type="submit">Add kid</button>
+    </form>
+  </div>
+
+  <div id="kids"></div>
+
+  <script>
+    const TOKEN_KEY = "timeboxAdminToken";
+    const $ = (selector) => document.querySelector(selector);
+    const kidsEl = $("#kids");
+    const statusEl = $("#status");
+
+    function esc(value) {
+      return String(value).replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      }[char]));
+    }
+
+    function setStatus(message, isError = false) {
+      statusEl.textContent = message;
+      statusEl.className = isError ? "error" : "ok";
+    }
+
+    function getToken() {
+      return sessionStorage.getItem(TOKEN_KEY) || "";
+    }
+
+    function setToken(value) {
+      sessionStorage.setItem(TOKEN_KEY, value);
+    }
+
+    async function api(path, options = {}) {
+      const headers = Object.assign({}, options.headers || {}, {
+        Authorization: `Bearer ${getToken()}`,
+      });
+      if (options.body) headers["Content-Type"] = "application/json";
+      const response = await fetch(path, { ...options, headers });
+      const text = await response.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (error) { /* ignore */ }
+      if (!response.ok) {
+        throw new Error((data && data.error) || `HTTP ${response.status}`);
+      }
+      return data;
+    }
+
+    function minutes(seconds) {
+      return Math.floor(seconds / 60);
+    }
+
+    function renderKid(kid) {
+      const names = kid.names.map((name) => `
+        <span class="name">${esc(name.luanti_name)}
+          <button data-action="remove-name" data-name="${esc(name.luanti_name)}" title="Remove">×</button>
+        </span>`).join("");
+      return `
+        <div class="card kid" data-id="${esc(kid.id)}" data-active="${kid.active}">
+          <div class="row" style="justify-content: space-between">
+            <div>
+              <strong>${esc(kid.display_name)}</strong>
+              <span class="muted">(${esc(kid.id)})</span>
+            </div>
+            <button data-action="toggle-active">${kid.active ? "Disable" : "Enable"}</button>
+          </div>
+          <div class="balance">${minutes(kid.balance_seconds)} minutes</div>
+          <div class="names">${names || '<span class="muted">No Luanti names</span>'}</div>
+          <div class="row">
+            <input class="new-name" placeholder="Add Luanti name">
+            <button data-action="add-name">Add name</button>
+          </div>
+          <div class="grant">
+            <button data-action="grant" data-minutes="5">+5 min</button>
+            <button data-action="grant" data-minutes="15">+15 min</button>
+            <button data-action="grant" data-minutes="30">+30 min</button>
+            <input class="custom" type="number" step="1" placeholder="± minutes">
+            <button data-action="grant-custom" class="primary">Apply</button>
+          </div>
+          <div class="row">
+            <button data-action="ledger">Show ledger</button>
+          </div>
+          <div class="ledger hidden"></div>
+        </div>`;
+    }
+
+    function render(kids) {
+      kidsEl.innerHTML = kids.map(renderKid).join("") || '<p class="muted">No kids yet.</p>';
+    }
+
+    async function loadKids() {
+      if (!getToken()) {
+        setStatus("Enter the admin token.", true);
+        return;
+      }
+      try {
+        const kids = await api("/v1/admin/kids");
+        render(kids);
+        setStatus(`Loaded ${kids.length} kid(s).`);
+      } catch (error) {
+        setStatus(error.message, true);
+      }
+    }
+
+    async function grant(kidId, mins) {
+      if (!Number.isFinite(mins) || mins === 0) {
+        setStatus("Enter a non-zero number of minutes.", true);
+        return;
+      }
+      const body = {
+        seconds: Math.trunc(mins * 60),
+        reason: "parent",
+        idempotency_key: crypto.randomUUID(),
+      };
+      const path = mins > 0
+        ? `/v1/kids/${encodeURIComponent(kidId)}/credits`
+        : `/v1/kids/${encodeURIComponent(kidId)}/adjustments`;
+      if (mins < 0) body.seconds = Math.trunc(mins * 60);
+      try {
+        await api(path, { method: "POST", body: JSON.stringify(body) });
+        setStatus(`Applied ${mins} minute(s) to ${kidId}.`);
+        await loadKids();
+      } catch (error) {
+        setStatus(error.message, true);
+      }
+    }
+
+    async function showLedger(card) {
+      const kidId = card.dataset.id;
+      const target = card.querySelector(".ledger");
+      try {
+        const rows = await api(`/v1/admin/kids/${encodeURIComponent(kidId)}/ledger?limit=20`);
+        target.innerHTML = rows.length ? `
+          <table>
+            <thead><tr><th>When</th><th>Δ sec</th><th>Kind</th><th>Reason</th></tr></thead>
+            <tbody>${rows.map((row) => `
+              <tr><td>${new Date(row.created_at * 1000).toLocaleString()}</td>
+                  <td>${row.delta_seconds}</td>
+                  <td>${esc(row.kind)}</td>
+                  <td>${esc(row.reason || "")}</td></tr>`).join("")}
+            </tbody>
+          </table>` : '<p class="muted">No ledger entries.</p>';
+        target.classList.remove("hidden");
+      } catch (error) {
+        setStatus(error.message, true);
+      }
+    }
+
+    kidsEl.addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-action]");
+      if (!button) return;
+      const card = button.closest(".kid");
+      const kidId = card.dataset.id;
+      const action = button.dataset.action;
+      try {
+        if (action === "grant") {
+          await grant(kidId, Number(button.dataset.minutes));
+        } else if (action === "grant-custom") {
+          await grant(kidId, Number(card.querySelector(".custom").value));
+        } else if (action === "add-name") {
+          const input = card.querySelector(".new-name");
+          await api(`/v1/admin/kids/${encodeURIComponent(kidId)}/names`, {
+            method: "POST", body: JSON.stringify({ luanti_name: input.value.trim() }),
+          });
+          await loadKids();
+        } else if (action === "remove-name") {
+          await api(`/v1/admin/kids/${encodeURIComponent(kidId)}/names/${encodeURIComponent(button.dataset.name)}`, {
+            method: "DELETE",
+          });
+          await loadKids();
+        } else if (action === "toggle-active") {
+          await api(`/v1/admin/kids/${encodeURIComponent(kidId)}`, {
+            method: "PATCH", body: JSON.stringify({ active: card.dataset.active !== "true" }),
+          });
+          await loadKids();
+        } else if (action === "ledger") {
+          await showLedger(card);
+        }
+      } catch (error) {
+        setStatus(error.message, true);
+      }
+    });
+
+    $("#add-kid").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = new FormData(event.target);
+      const body = {
+        id: String(form.get("id") || "").trim(),
+        display_name: String(form.get("display_name") || "").trim(),
+      };
+      const luantiName = String(form.get("luanti_name") || "").trim();
+      if (luantiName) body.luanti_name = luantiName;
+      try {
+        await api("/v1/admin/kids", { method: "POST", body: JSON.stringify(body) });
+        event.target.reset();
+        setStatus(`Created ${body.id}.`);
+        await loadKids();
+      } catch (error) {
+        setStatus(error.message, true);
+      }
+    });
+
+    $("#load").addEventListener("click", async () => {
+      const value = $("#token").value.trim();
+      if (!value) { setStatus("Enter the admin token.", true); return; }
+      setToken(value);
+      await loadKids();
+    });
+
+    $("#forget").addEventListener("click", () => {
+      sessionStorage.removeItem(TOKEN_KEY);
+      $("#token").value = "";
+      kidsEl.innerHTML = "";
+      setStatus("Token forgotten.");
+    });
+
+    if (getToken()) {
+      $("#token").value = getToken();
+      loadKids();
+    }
+  </script>
+</body>
+</html>
