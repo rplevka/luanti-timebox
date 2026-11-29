@@ -25,3 +25,15 @@ def test_state_lua() -> None:
 
 def test_api_lua() -> None:
     _run("tests/mod/test_api.lua")
+
+
+def test_lua_sources_compile() -> None:
+    lua = lupa.LuaRuntime(unpack_returned_tuples=True)
+    for path in (
+        "mod/timebox/state.lua",
+        "mod/timebox/api.lua",
+        "mod/timebox/ui.lua",
+        "mod/timebox/init.lua",
+    ):
+        lua.execute(f'assert(loadfile("{ROOT / path}"))')
+
