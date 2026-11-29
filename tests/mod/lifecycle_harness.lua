@@ -127,9 +127,13 @@ function M.new()
         while #harness.jobs > 0 do
             local job = table.remove(harness.jobs, 1)
             if not job.cancelled then
-                harness.now_us = harness.now_us + math.floor(job.delay * 1000000)
-                job.fn()
-                return job
+                if job.is_ui_tick then
+                    job:cancel()
+                else
+                    harness.now_us = harness.now_us + math.floor(job.delay * 1000000)
+                    job.fn()
+                    return job
+                end
             end
         end
         return nil
@@ -137,7 +141,7 @@ function M.new()
 
     function harness.next_delay()
         for _, job in ipairs(harness.jobs) do
-            if not job.cancelled then
+            if not job.cancelled and not job.is_ui_tick then
                 return job.delay
             end
         end

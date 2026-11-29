@@ -103,6 +103,8 @@ that, upload the release zip to <https://content.luanti.org/> after the release.
   that child's balance. It records the session's allowance.
 - The mod heartbeats every 30 seconds, or sooner when less than 30 seconds
   remain. The service measures elapsed time from its own clock.
+- The HUD shows a live countdown. Under 10 minutes it turns soft red; in the
+  last minute it pulses red and white.
 - At zero, the service returns `stop` and the mod kicks the player.
 - On leave, the mod sends a final `end` with its monotonic elapsed time.
 - If the service is unreachable at join, the mod refuses to start. If it becomes

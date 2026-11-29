@@ -42,3 +42,8 @@ def test_lifecycle_lua() -> None:
     _run("tests/mod/test_lifecycle.lua")
 
 
+def test_ui_lua() -> None:
+    _run("tests/mod/test_ui.lua")
+
+
+
