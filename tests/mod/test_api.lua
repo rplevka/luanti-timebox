@@ -1,0 +1,73 @@
+local Api = dofile("mod/timebox/api.lua")
+
+local core = {
+    write_json = function(data) return data end,
+    parse_json = function(data) return data end,
+}
+
+local http = {requests = {}}
+function http.fetch(request, callback)
+    table.insert(http.requests, request)
+    callback({
+        succeeded = true,
+        code = 201,
+        data = {session_id = "s1", remaining_seconds = 600},
+    })
+end
+
+local api = Api.new(core, http, "http://nas:8088", "tok")
+local started = false
+api.start("kid1", "c1", "w1", function(result, err)
+    started = true
+    assert(err == nil)
+    assert(result.session_id == "s1")
+end)
+assert(started)
+assert(http.requests[1].method == "POST")
+assert(http.requests[1].url == "http://nas:8088/v1/play/sessions")
+assert(http.requests[1].headers["Authorization"] == "Bearer tok")
+assert(http.requests[1].headers["Content-Type"] == "application/json")
+assert(http.requests[1].data.luanti_name == "kid1")
+assert(http.requests[1].data.client_id == "c1")
+assert(http.requests[1].timeout == 5)
+
+http.requests = {}
+api.heartbeat("s1", "kid1", function(result, err)
+    assert(err == nil)
+    assert(result.remaining_seconds == 600)
+end)
+assert(http.requests[1].url == "http://nas:8088/v1/play/sessions/s1/heartbeat")
+assert(http.requests[1].data.luanti_name == "kid1")
+
+http.requests = {}
+api.finish("s1", "kid1", 42, function(result, err)
+    assert(err == nil)
+end)
+assert(http.requests[1].url == "http://nas:8088/v1/play/sessions/s1/end")
+assert(http.requests[1].data.reported_elapsed_seconds == 42)
+
+local closed_http = {
+    fetch = function(request, callback)
+        callback({
+            succeeded = true,
+            code = 410,
+            data = {error = "session_closed", close_reason = "stale"},
+        })
+    end,
+}
+local closed_api = Api.new(core, closed_http, "http://nas:8088", "tok")
+closed_api.heartbeat("s1", "kid1", function(result, err)
+    assert(err == "session_closed")
+    assert(result.close_reason == "stale")
+end)
+
+local timeout_http = {
+    fetch = function(request, callback)
+        callback({succeeded = false, timeout = true})
+    end,
+}
+local timeout_api = Api.new(core, timeout_http, "http://nas:8088", "tok")
+timeout_api.heartbeat("s1", "kid1", function(result, err)
+    assert(result == nil)
+    assert(err == "timeout")
+end)
