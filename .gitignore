@@ -6,3 +6,5 @@ __pycache__/
 data/
 *.db
 *.egg-info/
+dist/
+timebox-mod.zip

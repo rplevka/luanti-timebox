@@ -40,12 +40,35 @@ The service stores data in `./data/timebox.db`. Back it up with:
 sqlite3 data/timebox.db ".backup 'data/timebox-$(date +%F).db'"
 ```
 
+## Releases
+
+Bump `version` in `pyproject.toml`, then create and push a tag:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The `Release` workflow runs the tests, builds the Python wheel/sdist, packages
+`timebox-mod.zip`, publishes the service image to
+`ghcr.io/<owner>/luanti-timebox:<tag>`, and creates a GitHub Release. The
+release contains the mod zip, the Python artifacts, and generated release
+notes. The first GHCR package may need to be made public in the repository's
+package settings.
+
 ## Install the mod
 
 Install it into each game the children use:
 
 ```bash
 bash scripts/install_mod.sh ~/.minetest/games/<game-dir>
+```
+
+Or download `timebox-mod.zip` from a GitHub Release and extract it so the folder
+`<game-dir>/mods/timebox/` exists:
+
+```bash
+unzip timebox-mod.zip -d ~/.minetest/games/<game-dir>/mods/
 ```
 
 If the system game directory is not writable, copy the game into the user data
@@ -67,6 +90,10 @@ load_mod_timebox = true
 ```
 
 New worlds created with a game that contains the mod load it by default.
+
+This local install is enough for your own games. Listing the mod on ContentDB
+is optional; it only makes it discoverable to other Luanti players. If you want
+that, upload the release zip to <https://content.luanti.org/> after the release.
 
 ## How it works
 
