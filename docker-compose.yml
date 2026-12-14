@@ -1,8 +1,6 @@
 services:
   timeboxd:
     build: .
-    ports:
-      - "8088:8088"
     volumes:
       - ./data:/data
     environment:
@@ -15,3 +13,37 @@ services:
       REAPER_GRACE_SECONDS: "30"
       SETTLEMENT_WINDOW_SECONDS: "86400"
     restart: unless-stopped
+    networks:
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: traefik
+
+      # HTTPS route for the timebox service and admin page.
+      traefik.http.routers.luanti-timebox.rule: Host(`luanti.lan.plevka.cz`)
+      traefik.http.routers.luanti-timebox.entrypoints: websecure
+      traefik.http.routers.luanti-timebox.tls: "true"
+      traefik.http.routers.luanti-timebox.tls.certresolver: le-dns
+      traefik.http.routers.luanti-timebox.middlewares: lan-only@file,luanti-timebox-secure-headers
+      traefik.http.routers.luanti-timebox.service: luanti-timebox
+
+      # Redirect plain HTTP to HTTPS.
+      traefik.http.routers.luanti-timebox-http.rule: Host(`luanti.lan.plevka.cz`)
+      traefik.http.routers.luanti-timebox-http.entrypoints: web
+      traefik.http.routers.luanti-timebox-http.middlewares: luanti-timebox-https
+      traefik.http.routers.luanti-timebox-http.service: luanti-timebox
+      traefik.http.middlewares.luanti-timebox-https.redirectscheme.scheme: https
+      traefik.http.middlewares.luanti-timebox-https.redirectscheme.permanent: "true"
+
+      # Security headers for the admin page and API.
+      traefik.http.middlewares.luanti-timebox-secure-headers.headers.stsSeconds: "31536000"
+      traefik.http.middlewares.luanti-timebox-secure-headers.headers.frameDeny: "true"
+      traefik.http.middlewares.luanti-timebox-secure-headers.headers.contentTypeNosniff: "true"
+      traefik.http.middlewares.luanti-timebox-secure-headers.headers.referrerPolicy: strict-origin-when-cross-origin
+      traefik.http.middlewares.luanti-timebox-secure-headers.headers.permissionsPolicy: "geolocation=(),camera=(),microphone=()"
+
+      traefik.http.services.luanti-timebox.loadbalancer.server.port: "8088"
+
+networks:
+  traefik:
+    external: true

@@ -26,7 +26,7 @@ Installed timebox into the game's mods directory.
 Add these lines to the client's minetest.conf:
 
 secure.http_mods = timebox
-timebox.service_url = http://nas.local:8088
+timebox.service_url = https://luanti.lan.plevka.cz
 timebox.token = <MOD_TOKEN>
 timebox.heartbeat_seconds = 30
 

@@ -28,11 +28,17 @@ export CREDIT_TOKEN="$(openssl rand -hex 32)"   # optional, for future game inte
 docker compose up -d --build
 ```
 
-Open `http://<nas-ip>:8088/admin`, enter `ADMIN_TOKEN`, and:
+Open `https://luanti.lan.plevka.cz/admin`, enter `ADMIN_TOKEN`, and:
 
 1. Add a kid with a display name and one Luanti player name.
 2. Add another Luanti name for each additional game.
 3. Grant minutes with the +5, +15, or +30 buttons, or the signed custom field.
+
+The compose service joins the external `traefik` network and is routed through
+Traefik at `https://luanti.lan.plevka.cz`. It uses `websecure`, the `le-dns`
+certificate resolver, the existing `lan-only@file` middleware, and local secure
+headers. The hostname must resolve to the NAS and be registered for the
+`le-dns` acme-dns challenge.
 
 The service stores data in `./data/timebox.db`. Back it up with:
 
@@ -77,7 +83,7 @@ directory first and install the mod there. Then add these lines to the client's
 
 ```ini
 secure.http_mods = timebox
-timebox.service_url = http://nas.local:8088
+timebox.service_url = https://luanti.lan.plevka.cz
 timebox.token = <MOD_TOKEN>
 timebox.heartbeat_seconds = 30
 ```
