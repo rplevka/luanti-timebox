@@ -7,9 +7,9 @@ function M.new(core, http, base_url, token)
         local req = {
             url = base_url .. path,
             method = method,
-            headers = {
-                ["Authorization"] = "Bearer " .. token,
-                ["Content-Type"] = "application/json",
+            extra_headers = {
+                "Authorization: Bearer " .. token,
+                "Content-Type: application/json",
             },
             timeout = 5,
         }
