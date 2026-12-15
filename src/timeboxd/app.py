@@ -8,14 +8,17 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from .clock import Clock, utc_now
 from .config import Settings
 from .db import Database
 from .errors import ApiError
 from .ledger import verify_balances
-from .routes import admin, credits, play
+from .mqtt import MqttManager
+from .routes import admin, auth, credits, mqtt, play, users
 from .sessions import reap_stale_sessions
+from .settings_cipher import SettingsCipher
 
 logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
@@ -26,12 +29,19 @@ def create_app(
     db: Database | None = None,
     clock: Clock = utc_now,
     start_reaper: bool = True,
+    mqtt_manager: object | None = None,
+    start_mqtt: bool = True,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     db = db or Database(settings.db_path)
     db.initialize()
     with db.transaction() as conn:
         verify_balances(conn)
+
+    if mqtt_manager is None and start_mqtt:
+        mqtt_manager = MqttManager(
+            db, clock, SettingsCipher(settings.admin_token)
+        )
 
     async def reaper_loop() -> None:
         while True:
@@ -56,9 +66,19 @@ def create_app(
             except Exception:
                 logger.exception("startup reaper failed")
             task = asyncio.create_task(reaper_loop())
+        if start_mqtt and mqtt_manager is not None:
+            try:
+                mqtt_manager.start()
+            except Exception:
+                logger.exception("MQTT startup failed")
         try:
             yield
         finally:
+            if start_mqtt and mqtt_manager is not None:
+                try:
+                    mqtt_manager.stop()
+                except Exception:
+                    logger.exception("MQTT shutdown failed")
             if task is not None:
                 task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -68,6 +88,7 @@ def create_app(
     app.state.settings = settings
     app.state.db = db
     app.state.clock = clock
+    app.state.mqtt = mqtt_manager
 
     @app.exception_handler(ApiError)
     async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
@@ -90,7 +111,11 @@ def create_app(
     def root() -> RedirectResponse:
         return RedirectResponse("/admin")
 
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(play.router)
     app.include_router(admin.router)
     app.include_router(credits.router)
+    app.include_router(auth.router)
+    app.include_router(users.router)
+    app.include_router(mqtt.router)
     return app

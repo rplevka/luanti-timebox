@@ -55,6 +55,46 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_session_per_kid
     ON sessions(kid_id) WHERE ended_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS users (
+    id            TEXT PRIMARY KEY,
+    username      TEXT NOT NULL UNIQUE,
+    display_name  TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role          TEXT NOT NULL CHECK (role IN ('admin', 'user')),
+    created_at    INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL,
+    last_login_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+    token_hash  TEXT PRIMARY KEY,
+    user_id     TEXT REFERENCES users(id) ON DELETE CASCADE,
+    role        TEXT NOT NULL CHECK (role IN ('admin', 'user')),
+    label       TEXT NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL,
+    expires_at  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS user_sessions_expires_at_idx
+    ON user_sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS mqtt_settings (
+    id                INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled           INTEGER NOT NULL DEFAULT 0,
+    host              TEXT NOT NULL DEFAULT 'localhost',
+    port              INTEGER NOT NULL DEFAULT 1883,
+    username          TEXT NOT NULL DEFAULT '',
+    password_ciphertext TEXT,
+    tls               INTEGER NOT NULL DEFAULT 0,
+    discovery_enabled INTEGER NOT NULL DEFAULT 1,
+    discovery_prefix  TEXT NOT NULL DEFAULT 'homeassistant',
+    base_topic        TEXT NOT NULL DEFAULT 'luanti-timebox',
+    client_id         TEXT NOT NULL DEFAULT '',
+    updated_at        INTEGER NOT NULL
+);
+
+INSERT OR IGNORE INTO mqtt_settings (id, updated_at) VALUES (1, 0);
 """
 
 

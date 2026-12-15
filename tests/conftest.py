@@ -67,7 +67,7 @@ def kid(db: Database, kid_id: str) -> str:
 
 @pytest.fixture
 def client(settings: Settings, db: Database, clock: FakeClock) -> TestClient:
-    app = create_app(settings=settings, db=db, clock=clock, start_reaper=False)
+    app = create_app(settings=settings, db=db, clock=clock, start_reaper=False, start_mqtt=False)
     with TestClient(app) as test_client:
         yield test_client
 

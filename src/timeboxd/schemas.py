@@ -50,3 +50,30 @@ class AdjustmentRequest(BaseModel):
     seconds: int
     reason: str | None = Field(default=None, max_length=200)
     idempotency_key: str = Field(min_length=1, max_length=100)
+
+
+class LoginRequest(BaseModel):
+    admin_key: str | None = None
+    username: str | None = None
+    password: str | None = None
+
+
+class CreateUserRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    display_name: str | None = Field(default=None, max_length=120)
+    password: str = Field(min_length=1, max_length=512)
+    role: str = "user"
+
+
+class MqttSettingsRequest(BaseModel):
+    enabled: bool = False
+    host: str = "localhost"
+    port: int = 1883
+    username: str = ""
+    password: str | None = None
+    tls: bool = False
+    discovery_enabled: bool = True
+    discovery_prefix: str = "homeassistant"
+    base_topic: str = "luanti-timebox"
+    client_id: str = ""
+

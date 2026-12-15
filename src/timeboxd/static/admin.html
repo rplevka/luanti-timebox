@@ -2,61 +2,527 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Timebox Admin</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Timebox</title>
+  <link rel="icon" href="data:,">
   <style>
-    :root { color-scheme: light dark; }
-    body { font-family: system-ui, sans-serif; margin: 0; padding: 1.25rem; max-width: 960px; margin-inline: auto; }
-    h1 { margin-top: 0; }
-    .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
-    input, button { font: inherit; padding: .45rem .6rem; border-radius: .4rem; border: 1px solid #8888; }
-    button { cursor: pointer; }
-    button.primary { background: #2563eb; color: white; border-color: #2563eb; }
-    button.danger { color: #b91c1c; }
-    .card { border: 1px solid #8884; border-radius: .75rem; padding: 1rem; margin: 1rem 0; }
-    .muted { opacity: .7; }
-    .balance { font-size: 1.5rem; font-weight: 700; }
-    .names { display: flex; gap: .35rem; flex-wrap: wrap; margin: .5rem 0; }
-    .name { background: #8882; border-radius: 999px; padding: .2rem .6rem; display: inline-flex; gap: .4rem; align-items: center; }
-    .name button { padding: 0 .25rem; border: 0; background: transparent; color: inherit; }
-    .grant { display: flex; gap: .35rem; flex-wrap: wrap; margin: .5rem 0; }
-    .ledger { margin-top: .75rem; font-size: .85rem; }
+    :root {
+      color-scheme: light dark;
+      --bg: #f3f7fa;
+      --panel: #ffffff;
+      --panel-soft: #f7fafc;
+      --text: #132432;
+      --muted: #647585;
+      --border: #d9e3eb;
+      --accent: #0d7b74;
+      --accent-strong: #09635e;
+      --accent-soft: #e2f4f1;
+      --danger: #b43838;
+      --danger-soft: #fbeaea;
+      --shadow: 0 18px 45px rgba(20, 40, 60, .08);
+      --sidebar: #091725;
+      --sidebar-text: #dbe7ef;
+      --sidebar-muted: #8da3b6;
+      --sidebar-active: rgba(86, 226, 192, .14);
+      --sidebar-active-text: #b7f8e7;
+      --input-bg: #ffffff;
+      --radius: 14px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #08121d;
+        --panel: #0e1c29;
+        --panel-soft: #0b1723;
+        --text: #e5eef5;
+        --muted: #91a4b4;
+        --border: #233546;
+        --accent: #56e2c0;
+        --accent-strong: #8af1d8;
+        --accent-soft: #123a37;
+        --danger: #ff8b8b;
+        --danger-soft: #351c22;
+        --shadow: 0 20px 55px rgba(0, 0, 0, .28);
+        --input-bg: #0a1622;
+      }
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { min-height: 100%; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    button, input, select { font: inherit; }
+    button { border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 9px; padding: .55rem .8rem; cursor: pointer; transition: border-color .15s, background .15s, color .15s, transform .15s; }
+    button:hover:not(:disabled) { border-color: var(--accent); }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    input, select { border: 1px solid var(--border); background: var(--input-bg); color: var(--text); border-radius: 9px; padding: .55rem .65rem; min-width: 0; }
+    input:focus, select:focus, button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+    label { display: grid; gap: .3rem; font-size: .82rem; color: var(--muted); }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { font-size: clamp(1.35rem, 2.5vw, 1.8rem); margin-bottom: .15rem; letter-spacing: -.02em; }
+    h2 { font-size: 1.15rem; margin-bottom: .35rem; }
+    .muted { color: var(--muted); }
+    .danger { color: var(--danger); }
+    .icon { width: 1.2rem; height: 1.2rem; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #06221f; font-weight: 700; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-strong); border-color: var(--accent-strong); }
+    .btn-danger { color: var(--danger); background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 32%, var(--border)); }
+    .btn-ghost { background: transparent; border-color: transparent; color: var(--muted); }
+    .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 2.35rem; height: 2.35rem; padding: 0; border-color: transparent; background: transparent; color: inherit; }
+    .icon-button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 9%, transparent); border-color: transparent; }
+
+    /* Login */
+    #login-screen {
+      position: relative;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      padding: clamp(1.2rem, 6vw, 5.5rem);
+      padding-bottom: 5rem;
+      overflow-x: hidden;
+      background:
+        linear-gradient(105deg, rgba(3, 10, 19, .94) 0%, rgba(3, 10, 19, .82) 34%, rgba(3, 10, 19, .36) 66%, rgba(3, 10, 19, .72) 100%),
+        url("/static/login-wallpaper.svg") center / cover no-repeat;
+      color: #eaf5fb;
+    }
+    #login-screen::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at 78% 42%, rgba(86, 226, 192, .12), transparent 42%);
+    }
+    .login-card {
+      position: relative;
+      z-index: 2;
+      width: min(100%, 27rem);
+      padding: clamp(1.35rem, 3.5vw, 2.25rem);
+      border: 1px solid rgba(214, 239, 250, .18);
+      border-radius: 24px;
+      background: rgba(6, 18, 31, .82);
+      box-shadow: 0 35px 90px rgba(0, 0, 0, .42);
+      backdrop-filter: blur(18px);
+    }
+    .login-brand { display: flex; align-items: center; gap: .75rem; margin-bottom: 1.5rem; }
+    .brand-mark {
+      display: inline-grid;
+      place-items: center;
+      width: 2.5rem;
+      height: 2.5rem;
+      border-radius: 12px;
+      background: linear-gradient(145deg, #56e2c0, #1f8f8c);
+      color: #03231f;
+      font-weight: 900;
+      font-size: 1.2rem;
+      box-shadow: 0 8px 22px rgba(86, 226, 192, .24);
+    }
+    .login-brand strong { display: block; font-size: 1.05rem; letter-spacing: .01em; }
+    .login-brand small { display: block; color: #91aabc; font-size: .76rem; letter-spacing: .08em; text-transform: uppercase; }
+    .login-card h1 { margin: 0 0 .4rem; font-size: 1.75rem; color: #f4fbff; }
+    .login-card > p { color: #9db2c3; }
+    .login-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; padding: .28rem; margin: 1.2rem 0 1.1rem; border-radius: 12px; background: rgba(255, 255, 255, .06); }
+    .login-tab { border: 0; border-radius: 9px; padding: .55rem .5rem; background: transparent; color: #9db2c3; font-size: .86rem; }
+    .login-tab:hover:not(:disabled) { border-color: transparent; background: rgba(255, 255, 255, .05); }
+    .login-tab.active { background: rgba(86, 226, 192, .15); color: #d7fff4; font-weight: 700; }
+    #login-form { display: grid; gap: .9rem; }
+    #login-screen label { color: #9db2c3; }
+    #login-screen input { background: rgba(255, 255, 255, .07); border-color: rgba(214, 239, 250, .16); color: #f1fbff; padding: .7rem .8rem; }
+    #login-screen input::placeholder { color: #6e8799; }
+    #login-form .btn-primary { width: 100%; padding: .75rem; color: #03231f; }
+    #login-error { min-height: 1.3rem; margin: .15rem 0 0; color: #ff9c9c; font-size: .85rem; }
+    .login-hint { margin: 1rem 0 0; color: #7e95a7; font-size: .78rem; }
+    .login-footer {
+      position: absolute;
+      z-index: 2;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: .9rem clamp(1rem, 4vw, 2rem);
+      color: #7f97a9;
+      font-size: .78rem;
+    }
+    .build-stamp { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #9db2c3; white-space: nowrap; }
+
+    /* App shell */
+    #app-shell { display: grid; grid-template-columns: 17rem minmax(0, 1fr); min-height: 100vh; }
+    #app-shell.sidebar-collapsed { grid-template-columns: 4.9rem minmax(0, 1fr); }
+    #sidebar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: .9rem;
+      height: 100vh;
+      padding: .8rem;
+      overflow: auto;
+      background: var(--sidebar);
+      color: var(--sidebar-text);
+      border-right: 1px solid rgba(255, 255, 255, .06);
+    }
+    .sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2.9rem; }
+    .sidebar-brand { display: flex; align-items: center; gap: .65rem; min-width: 0; color: inherit; text-decoration: none; }
+    .brand-copy { min-width: 0; }
+    .brand-copy strong { display: block; font-size: .98rem; white-space: nowrap; }
+    .brand-copy small { display: block; color: var(--sidebar-muted); font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+    #sidebar-collapse { color: var(--sidebar-muted); }
+    #sidebar-collapse .icon { transition: transform .2s; }
+    .sidebar-collapsed #sidebar-collapse .icon { transform: rotate(180deg); }
+    .sidebar-nav { display: flex; flex-direction: column; gap: .25rem; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: .7rem;
+      width: 100%;
+      padding: .7rem .75rem;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--sidebar-muted);
+      text-align: left;
+      font-size: .9rem;
+    }
+    .nav-item:hover:not(:disabled) { background: rgba(255, 255, 255, .055); border-color: transparent; color: var(--sidebar-text); }
+    .nav-item.active { background: var(--sidebar-active); color: var(--sidebar-active-text); font-weight: 700; }
+    .nav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sidebar-footer { display: flex; flex-direction: column; gap: .25rem; margin-top: auto; padding-top: .7rem; border-top: 1px solid rgba(255, 255, 255, .08); }
+    .sidebar-user { display: flex; align-items: center; gap: .65rem; padding: .55rem .55rem .7rem; min-width: 0; }
+    .avatar { display: inline-grid; place-items: center; width: 2.15rem; height: 2.15rem; flex: 0 0 auto; border-radius: 50%; background: linear-gradient(145deg, #56e2c0, #1f8f8c); color: #03231f; font-weight: 800; }
+    .sidebar-user-copy { min-width: 0; }
+    .sidebar-user-copy strong, .sidebar-user-copy small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sidebar-user-copy strong { font-size: .86rem; }
+    .sidebar-user-copy small { color: var(--sidebar-muted); font-size: .72rem; text-transform: capitalize; }
+    .sidebar-collapsed .brand-copy,
+    .sidebar-collapsed .sidebar-user-copy,
+    .sidebar-collapsed .nav-label,
+    .sidebar-collapsed .build-stamp { display: none; }
+    .sidebar-collapsed .sidebar-head { justify-content: center; }
+    .sidebar-collapsed .sidebar-brand { display: none; }
+    .sidebar-collapsed .nav-item { justify-content: center; padding-inline: .5rem; }
+    .sidebar-collapsed .sidebar-user { justify-content: center; padding-inline: 0; }
+    #app-build { padding: .45rem .55rem .2rem; font-size: .7rem; }
+    #sidebar-scrim { display: none; }
+    #mobile-menu { display: none; }
+    #app-main { min-width: 0; }
+    #topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: .85rem;
+      padding: 1rem clamp(1rem, 3vw, 2.5rem);
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+    }
+    .topbar-heading { min-width: 0; }
+    .topbar-heading .eyebrow { margin: 0 0 .1rem; color: var(--muted); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
+    .topbar-heading h1 { margin: 0; }
+    #user-chip { margin-left: auto; display: inline-flex; align-items: center; gap: .55rem; max-width: 18rem; }
+    #user-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .role-badge { display: inline-flex; align-items: center; padding: .18rem .45rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: .68rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+    #content { width: 100%; max-width: 1500px; padding: 1.5rem clamp(1rem, 3vw, 2.5rem) 3rem; }
+    .page { display: block; }
+    .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .page-heading h2 { margin: 0 0 .15rem; }
+    .page-heading p { margin: 0; }
+    .card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); padding: 1rem; }
+    .toolbar { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+    #kids-message, #user-message, #mqtt-message { min-height: 1.3em; margin: .7rem 0; }
+    .kids-list { display: grid; gap: .85rem; }
+    .kid-card { display: flex; flex-direction: column; gap: .7rem; }
+    .kid-head { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+    .kid-head .toolbar { margin-left: auto; }
+    .kid-name { font-weight: 750; font-size: 1.05rem; }
+    .kid-id { color: var(--muted); font-size: .84rem; }
+    .status-chip { display: inline-flex; align-items: center; padding: .18rem .5rem; border-radius: 999px; background: var(--panel-soft); color: var(--muted); font-size: .68rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+    .status-chip.on { background: var(--accent-soft); color: var(--accent); }
+    .balance { font-size: 1.55rem; font-weight: 800; letter-spacing: -.02em; }
+    .names { display: flex; gap: .35rem; flex-wrap: wrap; }
+    .name { background: var(--panel-soft); border: 1px solid var(--border); border-radius: 999px; padding: .2rem .55rem; display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; }
+    .name button { border: 0; background: transparent; color: var(--muted); padding: 0 .15rem; cursor: pointer; }
+    .grant { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center; }
+    .grant input { width: 7rem; }
+    .form-row { display: flex; gap: .45rem; flex-wrap: wrap; align-items: center; }
+    .form-row input { flex: 1 1 12rem; }
+    .ledger { font-size: .82rem; overflow-x: auto; }
     .ledger table { border-collapse: collapse; width: 100%; }
-    .ledger td, .ledger th { text-align: left; padding: .2rem .4rem; border-bottom: 1px solid #8883; }
-    #status { min-height: 1.2rem; }
-    .error { color: #b91c1c; }
-    .ok { color: #15803d; }
-    .hidden { display: none; }
+    .ledger th, .ledger td { text-align: left; padding: .3rem .4rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .table-empty { color: var(--muted); margin: 0; padding: 1rem; border: 1px dashed var(--border); border-radius: 10px; text-align: center; }
+    #mqtt-panel { margin: 0; }
+    #mqtt-panel > summary { cursor: pointer; font-weight: 700; }
+    #mqtt-form { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); align-items: end; margin-top: .85rem; }
+    #mqtt-status, #mqtt-message { grid-column: 1 / -1; margin: .2rem 0 0; white-space: pre-wrap; }
+    #mqtt-status.connected { color: #26743a; }
+    #mqtt-status.error { color: var(--danger); }
+    .checkline { display: flex; align-items: center; gap: .45rem; color: var(--text); font-size: .84rem; }
+    .checkline input { width: auto; }
+    .admin-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); align-items: start; }
+    .form-grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); align-items: end; }
+    .form-grid .full { grid-column: 1 / -1; }
+    .form-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+    #users-list { display: grid; gap: .5rem; }
+    .user-row { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; padding: .65rem .7rem; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-soft); }
+    .user-row-main { display: grid; min-width: 10rem; }
+    .user-row-main strong { font-size: .9rem; }
+    .user-row-main small, .user-row-meta { color: var(--muted); font-size: .76rem; }
+    .profile-card { max-width: 38rem; }
+    .profile-list { display: grid; gap: .75rem; margin: 1.1rem 0 1.4rem; }
+    .profile-list div { display: grid; gap: .15rem; padding-bottom: .65rem; border-bottom: 1px solid var(--border); }
+    .profile-list dt { color: var(--muted); font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; }
+    .profile-list dd { margin: 0; font-weight: 650; }
+    @media (max-width: 900px) {
+      #app-shell, #app-shell.sidebar-collapsed { display: block; }
+      #sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: min(82vw, 18rem);
+        height: 100vh;
+        transform: translateX(-105%);
+        transition: transform .2s ease;
+        box-shadow: 25px 0 70px rgba(0, 0, 0, .35);
+      }
+      #app-shell.sidebar-open #sidebar { transform: translateX(0); }
+      #sidebar-scrim { display: block; position: fixed; inset: 0; z-index: 25; background: rgba(0, 0, 0, .45); opacity: 0; pointer-events: none; transition: opacity .2s; }
+      #app-shell.sidebar-open #sidebar-scrim { opacity: 1; pointer-events: auto; }
+      #sidebar-collapse { display: none; }
+      #mobile-menu { display: inline-flex; }
+      .sidebar-collapsed .brand-copy,
+      .sidebar-collapsed .sidebar-user-copy,
+      .sidebar-collapsed .nav-label,
+      .sidebar-collapsed .build-stamp { display: block; }
+      .sidebar-collapsed .sidebar-head { justify-content: space-between; }
+      .sidebar-collapsed .sidebar-brand { display: flex; }
+      .sidebar-collapsed .nav-item { justify-content: flex-start; padding-inline: .75rem; }
+      .sidebar-collapsed .sidebar-user { justify-content: flex-start; padding-inline: .55rem; }
+      #topbar { padding: .8rem 1rem; }
+      #content { padding: 1rem 1rem 2.5rem; }
+      #user-chip { max-width: 10rem; }
+      #user-chip-name { display: none; }
+      .kid-card { padding: .85rem; }
+    }
+    @media (max-width: 560px) {
+      .login-footer { font-size: .7rem; }
+      .login-footer span:first-child { display: none; }
+      .form-row input { flex: 1 1 100%; }
+      .form-actions .btn-primary { width: 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+    }
   </style>
 </head>
 <body>
-  <h1>Timebox Admin</h1>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-kids" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-admin" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="12" cy="17" r="2"/></symbol>
+    <symbol id="i-profile" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-4 3.2-6 7-6s6.2 2 7 6"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M14 8l4 4-4 4M18 12H9"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></symbol>
+  </svg>
 
-  <div class="row">
-    <label for="token">Admin token</label>
-    <input id="token" type="password" autocomplete="current-password" placeholder="ADMIN_TOKEN">
-    <button id="load" class="primary">Load</button>
-    <button id="forget">Forget</button>
+  <section id="login-screen" aria-labelledby="login-title">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-mark">T</span>
+        <span>
+          <strong>Timebox</strong>
+          <small>Playtime control</small>
+        </span>
+      </div>
+      <h1 id="login-title">Welcome back</h1>
+      <p>Sign in to manage playtime budgets and Home Assistant controls.</p>
+      <div class="login-tabs" role="tablist" aria-label="Sign-in method">
+        <button class="login-tab active" type="button" data-login-mode="user" role="tab" aria-selected="true">Username &amp; password</button>
+        <button class="login-tab" type="button" data-login-mode="admin" role="tab" aria-selected="false">Admin key</button>
+      </div>
+      <form id="login-form" novalidate>
+        <div id="login-admin-fields" hidden>
+          <label>Admin key
+            <input id="login-admin-key" type="password" autocomplete="off" placeholder="ADMIN_TOKEN value" spellcheck="false">
+          </label>
+        </div>
+        <div id="login-user-fields">
+          <label>Username
+            <input id="login-username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false">
+          </label>
+          <label>Password
+            <input id="login-password" type="password" autocomplete="current-password">
+          </label>
+        </div>
+        <button class="btn-primary" type="submit">Sign in</button>
+        <p id="login-error" role="alert"></p>
+      </form>
+      <p class="login-hint">Accounts are managed from the Administrate page. The admin key is the <code>ADMIN_TOKEN</code> configured for this server and remains available as a bootstrap login.</p>
+    </div>
+    <div class="login-footer">
+      <span>Luanti playtime control</span>
+      <span class="build-stamp" id="login-build">self-hosted</span>
+    </div>
+  </section>
+
+  <div id="app-shell" hidden>
+    <div id="sidebar-scrim"></div>
+    <aside id="sidebar" aria-label="Main navigation">
+      <div class="sidebar-head">
+        <a class="sidebar-brand" href="#kids" aria-label="Timebox">
+          <span class="brand-mark">T</span>
+          <span class="brand-copy"><strong>Timebox</strong><small>Playtime control</small></span>
+        </a>
+        <button id="sidebar-collapse" class="icon-button" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">
+          <svg class="icon"><use href="#i-chevron"></use></svg>
+        </button>
+      </div>
+      <nav class="sidebar-nav" aria-label="Sections">
+        <button class="nav-item active" type="button" data-section="kids">
+          <svg class="icon"><use href="#i-kids"></use></svg><span class="nav-label">Kids</span>
+        </button>
+        <button class="nav-item admin-only" type="button" data-section="administrate">
+          <svg class="icon"><use href="#i-admin"></use></svg><span class="nav-label">Administrate</span>
+        </button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="sidebar-user">
+          <span class="avatar" id="sidebar-avatar">?</span>
+          <span class="sidebar-user-copy"><strong id="sidebar-name"></strong><small id="sidebar-role"></small></span>
+        </div>
+        <button class="nav-item" type="button" data-section="profile">
+          <svg class="icon"><use href="#i-profile"></use></svg><span class="nav-label">Profile</span>
+        </button>
+        <button class="nav-item" type="button" id="logout-button">
+          <svg class="icon"><use href="#i-logout"></use></svg><span class="nav-label">Log out</span>
+        </button>
+        <div class="build-stamp muted" id="app-build">self-hosted</div>
+      </div>
+    </aside>
+
+    <div id="app-main">
+      <header id="topbar">
+        <button id="mobile-menu" class="icon-button" type="button" aria-label="Open navigation" title="Open navigation">
+          <svg class="icon"><use href="#i-menu"></use></svg>
+        </button>
+        <div class="topbar-heading">
+          <p class="eyebrow" id="page-eyebrow">Overview</p>
+          <h1 id="page-title">Kids</h1>
+        </div>
+        <button id="user-chip" type="button" title="Open profile">
+          <span id="user-chip-name"></span><span class="role-badge" id="user-chip-role"></span>
+        </button>
+      </header>
+
+      <main id="content">
+        <section id="section-kids" class="page">
+          <div class="page-heading">
+            <div><h2>Kids</h2><p class="muted">Playtime balances, Luanti names, device IDs and quick grants.</p></div>
+          </div>
+          <section class="card admin-only" aria-labelledby="add-kid-title">
+            <h2 id="add-kid-title">Add kid</h2>
+            <form id="add-kid-form" class="form-grid">
+              <label>ID <input id="add-kid-id" required pattern="[a-z0-9][a-z0-9_\-]{0,31}" placeholder="kid1"></label>
+              <label>Display name <input id="add-kid-name" required maxlength="64" placeholder="Kid One"></label>
+              <label>First Luanti name <input id="add-kid-luanti" maxlength="64" placeholder="optional"></label>
+              <div class="form-actions"><button class="btn-primary" type="submit">Add kid</button></div>
+            </form>
+          </section>
+          <p id="kids-message" class="muted" role="status" aria-live="polite"></p>
+          <div id="kids" class="kids-list"></div>
+        </section>
+
+        <section id="section-administrate" class="page" hidden>
+          <div class="page-heading">
+            <div><h2>System settings</h2><p class="muted">MQTT / Home Assistant and the people who can sign in.</p></div>
+          </div>
+          <div class="admin-grid">
+            <details id="mqtt-panel" class="card">
+              <summary>MQTT / Home Assistant</summary>
+              <form id="mqtt-form">
+                <label class="checkline"><span><input id="mqtt-enabled" type="checkbox"> Enabled</span></label>
+                <label>Broker host <input id="mqtt-host" required placeholder="homeassistant.local"></label>
+                <label>Port <input id="mqtt-port" type="number" min="1" max="65535" required></label>
+                <label>Username <input id="mqtt-username" autocomplete="username"></label>
+                <label>Password <input id="mqtt-password" type="password" autocomplete="new-password" placeholder="broker password"></label>
+                <label class="checkline"><span><input id="mqtt-clear-password" type="checkbox"> Clear stored password</span></label>
+                <label class="checkline"><span><input id="mqtt-tls" type="checkbox"> TLS</span></label>
+                <label class="checkline"><span><input id="mqtt-discovery-enabled" type="checkbox"> Publish Home Assistant discovery</span></label>
+                <label>Discovery prefix <input id="mqtt-discovery-prefix" placeholder="homeassistant"></label>
+                <label>Base topic <input id="mqtt-base-topic" placeholder="luanti-timebox"></label>
+                <label>Client ID <input id="mqtt-client-id" placeholder="auto-generated if blank"></label>
+                <div class="form-actions full">
+                  <button class="btn-primary" type="submit">Save MQTT settings</button>
+                  <button type="button" id="mqtt-refresh">Refresh status</button>
+                </div>
+                <p id="mqtt-status" aria-live="polite">MQTT broker not connected.</p>
+                <p id="mqtt-message" class="muted" role="status" aria-live="polite"></p>
+              </form>
+            </details>
+
+            <section class="card" aria-labelledby="users-title">
+              <h2 id="users-title">User accounts</h2>
+              <p class="muted">Create accounts for people who should see the dashboard. Administrators can also manage kids and MQTT.</p>
+              <form id="create-user-form" class="form-grid">
+                <label>Username <input id="new-username" required minlength="3" maxlength="64" pattern="[A-Za-z0-9._\-]{3,64}" autocapitalize="none" spellcheck="false" placeholder="e.g. patrik"></label>
+                <label>Display name <input id="new-display-name" maxlength="120" placeholder="e.g. Patrik"></label>
+                <label>Password <input id="new-password" type="password" required minlength="10" maxlength="256" autocomplete="new-password"></label>
+                <label>Role
+                  <select id="new-role">
+                    <option value="user">User</option>
+                    <option value="admin">Administrator</option>
+                  </select>
+                </label>
+                <div class="form-actions full"><button class="btn-primary" type="submit">Create account</button></div>
+              </form>
+              <p id="user-message" class="muted" role="status" aria-live="polite"></p>
+              <div id="users-list"></div>
+            </section>
+          </div>
+        </section>
+
+        <section id="section-profile" class="page" hidden>
+          <div class="page-heading"><div><h2>Account details</h2><p class="muted">Your current session and profile.</p></div></div>
+          <div class="card profile-card">
+            <dl class="profile-list">
+              <div><dt>Username</dt><dd id="profile-username"></dd></div>
+              <div><dt>Display name</dt><dd id="profile-display-name"></dd></div>
+              <div><dt>Role</dt><dd id="profile-role"></dd></div>
+              <div><dt>Signed in with</dt><dd id="profile-auth-type"></dd></div>
+              <div><dt>Session expires</dt><dd id="profile-expires"></dd></div>
+            </dl>
+            <button id="profile-logout" class="btn-danger" type="button">Log out</button>
+          </div>
+        </section>
+      </main>
+    </div>
   </div>
-  <p id="status" class="muted"></p>
-
-  <div class="card">
-    <h2>Add kid</h2>
-    <form id="add-kid" class="row">
-      <input name="id" placeholder="id (kid1)" required pattern="[a-z0-9][a-z0-9_-]{0,31}">
-      <input name="display_name" placeholder="Display name" required>
-      <input name="luanti_name" placeholder="First Luanti name (optional)">
-      <button class="primary" type="submit">Add kid</button>
-    </form>
-  </div>
-
-  <div id="kids"></div>
 
   <script>
-    const TOKEN_KEY = "timeboxAdminToken";
-    const $ = (selector) => document.querySelector(selector);
-    const kidsEl = $("#kids");
-    const statusEl = $("#status");
+    const loginScreen = document.querySelector('#login-screen');
+    const appShell = document.querySelector('#app-shell');
+    const loginForm = document.querySelector('#login-form');
+    const loginError = document.querySelector('#login-error');
+    const loginAdminFields = document.querySelector('#login-admin-fields');
+    const loginUserFields = document.querySelector('#login-user-fields');
+    const loginTabs = document.querySelectorAll('.login-tab');
+    const kidsEl = document.querySelector('#kids');
+    const kidsMessage = document.querySelector('#kids-message');
+    const usersList = document.querySelector('#users-list');
+    const userMessage = document.querySelector('#user-message');
+    const createUserForm = document.querySelector('#create-user-form');
+    const mqttStatus = document.querySelector('#mqtt-status');
+    const mqttMessage = document.querySelector('#mqtt-message');
+    const sessionTokenKey = 'auth-token';
+    let authToken = sessionStorage.getItem(sessionTokenKey) || '';
+    let currentUser = null;
+    let loginMode = 'user';
+    let activeSection = 'kids';
+
+    function isAdmin() {
+      return currentUser != null && currentUser.role === 'admin';
+    }
 
     function esc(value) {
       return String(value).replace(/[&<>"']/g, (char) => ({
@@ -64,32 +530,103 @@
       }[char]));
     }
 
-    function setStatus(message, isError = false) {
-      statusEl.textContent = message;
-      statusEl.className = isError ? "error" : "ok";
+    function setKidsMessage(text, isError = false) {
+      kidsMessage.textContent = text;
+      kidsMessage.className = isError ? 'danger' : 'muted';
     }
 
-    function getToken() {
-      return sessionStorage.getItem(TOKEN_KEY) || "";
+    function setUserMessage(text, isError = false) {
+      userMessage.textContent = text;
+      userMessage.className = isError ? 'danger' : 'muted';
     }
 
-    function setToken(value) {
-      sessionStorage.setItem(TOKEN_KEY, value);
+    function setMqttMessage(text, isError = false) {
+      mqttMessage.textContent = text;
+      mqttMessage.className = isError ? 'danger' : 'muted';
     }
 
-    async function api(path, options = {}) {
-      const headers = Object.assign({}, options.headers || {}, {
-        Authorization: `Bearer ${getToken()}`,
-      });
-      if (options.body) headers["Content-Type"] = "application/json";
+    async function api(path, options = {}, { skipAuth = false } = {}) {
+      const headers = { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) };
+      if (!skipAuth && authToken) headers.Authorization = `Bearer ${authToken}`;
       const response = await fetch(path, { ...options, headers });
-      const text = await response.text();
-      let data = null;
-      try { data = text ? JSON.parse(text) : null; } catch (error) { /* ignore */ }
+      const contentType = response.headers.get('content-type') || '';
+      const data = contentType.includes('application/json') ? await response.json() : null;
       if (!response.ok) {
-        throw new Error((data && data.error) || `HTTP ${response.status}`);
+        if (response.status === 401 && !skipAuth) {
+          clearSession();
+          showLogin();
+        }
+        throw new Error((data && (data.message || data.error)) || `Request failed (${response.status})`);
       }
       return data;
+    }
+
+    function clearSession() {
+      authToken = '';
+      currentUser = null;
+      sessionStorage.removeItem(sessionTokenKey);
+    }
+
+    function setLoginMode(mode) {
+      loginMode = mode;
+      loginTabs.forEach(tab => {
+        const active = tab.dataset.loginMode === mode;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', String(active));
+      });
+      loginAdminFields.hidden = mode !== 'admin';
+      loginUserFields.hidden = mode !== 'user';
+      loginError.textContent = '';
+      const target = mode === 'admin' ? document.querySelector('#login-admin-key') : document.querySelector('#login-username');
+      if (target) target.focus();
+    }
+
+    function showLogin() {
+      appShell.hidden = true;
+      loginScreen.hidden = false;
+      loginError.textContent = '';
+      setLoginMode(loginMode);
+    }
+
+    function showApp() {
+      loginScreen.hidden = true;
+      appShell.hidden = false;
+      applyRoleVisibility();
+    }
+
+    function applyRoleVisibility() {
+      document.querySelectorAll('.admin-only').forEach(element => { element.hidden = !isAdmin(); });
+      if (!isAdmin() && activeSection === 'administrate') {
+        navigate('kids');
+      }
+      if (!currentUser) return;
+      const displayName = currentUser.display_name || currentUser.username || '';
+      document.querySelector('#sidebar-name').textContent = displayName;
+      document.querySelector('#sidebar-role').textContent = isAdmin() ? 'Administrator' : 'Viewer';
+      document.querySelector('#sidebar-avatar').textContent = displayName.slice(0, 1).toUpperCase() || '?';
+      document.querySelector('#user-chip-name').textContent = displayName;
+      document.querySelector('#user-chip-role').textContent = isAdmin() ? 'Admin' : 'User';
+    }
+
+    function renderProfile() {
+      if (!currentUser) return;
+      document.querySelector('#profile-username').textContent = currentUser.username;
+      document.querySelector('#profile-display-name').textContent = currentUser.display_name || currentUser.username;
+      document.querySelector('#profile-role').textContent = currentUser.role === 'admin' ? 'Administrator' : 'User';
+      document.querySelector('#profile-auth-type').textContent = currentUser.auth_type === 'admin_key' ? 'Admin key' : 'Username & password';
+      document.querySelector('#profile-expires').textContent = currentUser.expires_at
+        ? new Date(currentUser.expires_at * 1000).toLocaleString()
+        : 'No session expiry';
+    }
+
+    async function logout() {
+      try {
+        if (authToken) await api('/api/auth/logout', { method: 'POST' });
+      } catch (_) {
+        // Clear the local session even if the server session already expired.
+      }
+      clearSession();
+      showLogin();
     }
 
     function minutes(seconds) {
@@ -97,102 +634,100 @@
     }
 
     function renderKid(kid, playing) {
-      const names = kid.names.map((name) => `
+      const admin = isAdmin();
+      const names = (kid.names || []).map((name) => `
         <span class="name">${esc(name.luanti_name)}
-          <button data-action="remove-name" data-name="${esc(name.luanti_name)}" title="Remove">×</button>
+          ${admin ? `<button type="button" data-action="remove-name" data-name="${esc(name.luanti_name)}" title="Remove">×</button>` : ''}
         </span>`).join("");
       const devices = (kid.devices || []).map((device) => `
         <span class="name">device: ${esc(device.device_id)}
-          <button data-action="remove-device" data-device="${esc(device.device_id)}" title="Remove">×</button>
+          ${admin ? `<button type="button" data-action="remove-device" data-device="${esc(device.device_id)}" title="Remove">×</button>` : ''}
         </span>`).join("");
       return `
-        <div class="card kid" data-id="${esc(kid.id)}" data-active="${kid.active}">
-          <div class="row" style="justify-content: space-between">
-            <div>
-              <strong>${esc(kid.display_name)}</strong>
-              <span class="muted">(${esc(kid.id)})</span>
+        <article class="card kid-card" data-id="${esc(kid.id)}" data-active="${kid.active}">
+          <div class="kid-head">
+            <div><span class="kid-name">${esc(kid.display_name)}</span> <span class="kid-id">(${esc(kid.id)})</span></div>
+            <div class="toolbar">
+              <span class="status-chip ${playing ? 'on' : ''}">${playing ? 'Playing now' : 'Not playing'}</span>
+              ${admin ? `<button type="button" data-action="toggle-active">${kid.active ? 'Disable' : 'Enable'}</button>` : ''}
             </div>
-            <button data-action="toggle-active">${kid.active ? "Disable" : "Enable"}</button>
           </div>
-          <div>${playing ? '<span class="ok">Playing now</span>' : '<span class="muted">Not playing</span>'}</div>
           <div class="balance">${minutes(kid.balance_seconds)} minutes</div>
-          <div class="row">
-            <input class="display-name" value="${esc(kid.display_name)}">
-            <button data-action="rename">Rename</button>
-          </div>
+          ${admin ? `
+          <div class="form-row">
+            <input class="display-name" value="${esc(kid.display_name)}" maxlength="64">
+            <button type="button" data-action="rename">Rename</button>
+          </div>` : ''}
           <div class="names">${names || '<span class="muted">No Luanti names</span>'}</div>
-          <div class="row">
-            <input class="new-name" placeholder="Add Luanti name">
-            <button data-action="add-name">Add name</button>
-          </div>
+          ${admin ? `
+          <div class="form-row">
+            <input class="new-name" placeholder="Add Luanti name" maxlength="64">
+            <button type="button" data-action="add-name">Add name</button>
+          </div>` : ''}
           <div class="names">${devices || '<span class="muted">No device IDs</span>'}</div>
-          <div class="row">
-            <input class="new-device" placeholder="Add device ID (timebox.device_id)">
-            <button data-action="add-device">Add device</button>
+          ${admin ? `
+          <div class="form-row">
+            <input class="new-device" placeholder="Add device ID (timebox.device_id)" maxlength="128">
+            <button type="button" data-action="add-device">Add device</button>
           </div>
           <div class="grant">
-            <button data-action="grant" data-minutes="5">+5 min</button>
-            <button data-action="grant" data-minutes="15">+15 min</button>
-            <button data-action="grant" data-minutes="30">+30 min</button>
+            <button type="button" data-action="grant" data-minutes="5">+5 min</button>
+            <button type="button" data-action="grant" data-minutes="15">+15 min</button>
+            <button type="button" data-action="grant" data-minutes="30">+30 min</button>
             <input class="custom" type="number" step="1" placeholder="± minutes">
-            <button data-action="grant-custom" class="primary">Apply</button>
-          </div>
-          <div class="row">
-            <button data-action="ledger">Show ledger</button>
-          </div>
-          <div class="ledger hidden"></div>
-        </div>`;
+            <button type="button" data-action="grant-custom" class="btn-primary">Apply</button>
+          </div>` : ''}
+          <div class="toolbar"><button type="button" data-action="ledger">Show ledger</button></div>
+          <div class="ledger" hidden></div>
+        </article>`;
     }
 
-    function render(kids, playing) {
+    function renderKids(kids, playing) {
       kidsEl.innerHTML = kids.map((kid) => renderKid(kid, playing.has(kid.id))).join("")
-        || '<p class="muted">No kids yet.</p>';
+        || '<p class="table-empty">No kids yet.</p>';
+      applyRoleVisibility();
     }
 
     async function loadKids() {
-      if (!getToken()) {
-        setStatus("Enter the admin token.", true);
-        return;
-      }
+      if (!authToken) return;
       try {
         const [kids, sessions] = await Promise.all([
-          api("/v1/admin/kids"),
-          api("/v1/admin/sessions?active=true"),
+          api('/v1/admin/kids'),
+          api('/v1/admin/sessions?active=true'),
         ]);
         const playing = new Set(sessions.map((session) => session.kid_id));
-        render(kids, playing);
-        setStatus(`Loaded ${kids.length} kid(s).`);
+        renderKids(kids, playing);
+        setKidsMessage(`Loaded ${kids.length} kid(s).`);
       } catch (error) {
-        setStatus(error.message, true);
+        setKidsMessage(error.message, true);
       }
     }
 
     async function grant(kidId, mins) {
       if (!Number.isFinite(mins) || mins === 0) {
-        setStatus("Enter a non-zero number of minutes.", true);
+        setKidsMessage('Enter a non-zero number of minutes.', true);
         return;
       }
       const body = {
         seconds: Math.trunc(mins * 60),
-        reason: "parent",
+        reason: 'parent',
         idempotency_key: crypto.randomUUID(),
       };
       const path = mins > 0
         ? `/v1/kids/${encodeURIComponent(kidId)}/credits`
         : `/v1/kids/${encodeURIComponent(kidId)}/adjustments`;
-      if (mins < 0) body.seconds = Math.trunc(mins * 60);
       try {
-        await api(path, { method: "POST", body: JSON.stringify(body) });
-        setStatus(`Applied ${mins} minute(s) to ${kidId}.`);
+        await api(path, { method: 'POST', body: JSON.stringify(body) });
+        setKidsMessage(`Applied ${mins} minute(s) to ${kidId}.`);
         await loadKids();
       } catch (error) {
-        setStatus(error.message, true);
+        setKidsMessage(error.message, true);
       }
     }
 
     async function showLedger(card) {
       const kidId = card.dataset.id;
-      const target = card.querySelector(".ledger");
+      const target = card.querySelector('.ledger');
       try {
         const rows = await api(`/v1/admin/kids/${encodeURIComponent(kidId)}/ledger?limit=20`);
         target.innerHTML = rows.length ? `
@@ -202,104 +737,305 @@
               <tr><td>${new Date(row.created_at * 1000).toLocaleString()}</td>
                   <td>${row.delta_seconds}</td>
                   <td>${esc(row.kind)}</td>
-                  <td>${esc(row.reason || "")}</td></tr>`).join("")}
+                  <td>${esc(row.reason || '')}</td></tr>`).join("")}
             </tbody>
-          </table>` : '<p class="muted">No ledger entries.</p>';
-        target.classList.remove("hidden");
+          </table>` : '<p class="table-empty">No ledger entries.</p>';
+        target.hidden = false;
       } catch (error) {
-        setStatus(error.message, true);
+        setKidsMessage(error.message, true);
       }
     }
 
-    kidsEl.addEventListener("click", async (event) => {
-      const button = event.target.closest("button[data-action]");
+    kidsEl.addEventListener('click', async (event) => {
+      const button = event.target.closest('button[data-action]');
       if (!button) return;
-      const card = button.closest(".kid");
+      const card = button.closest('.kid-card');
       const kidId = card.dataset.id;
       const action = button.dataset.action;
+      if (!isAdmin() && action !== 'ledger') return;
       try {
-        if (action === "grant") {
+        if (action === 'grant') {
           await grant(kidId, Number(button.dataset.minutes));
-        } else if (action === "grant-custom") {
-          await grant(kidId, Number(card.querySelector(".custom").value));
-        } else if (action === "add-name") {
-          const input = card.querySelector(".new-name");
+        } else if (action === 'grant-custom') {
+          await grant(kidId, Number(card.querySelector('.custom').value));
+        } else if (action === 'add-name') {
+          const input = card.querySelector('.new-name');
           await api(`/v1/admin/kids/${encodeURIComponent(kidId)}/names`, {
-            method: "POST", body: JSON.stringify({ luanti_name: input.value.trim() }),
+            method: 'POST', body: JSON.stringify({ luanti_name: input.value.trim() }),
           });
           await loadKids();
-        } else if (action === "add-device") {
-          const input = card.querySelector(".new-device");
+        } else if (action === 'add-device') {
+          const input = card.querySelector('.new-device');
           await api(`/v1/admin/kids/${encodeURIComponent(kidId)}/devices`, {
-            method: "POST", body: JSON.stringify({ device_id: input.value.trim() }),
+            method: 'POST', body: JSON.stringify({ device_id: input.value.trim() }),
           });
           await loadKids();
-        } else if (action === "remove-device") {
+        } else if (action === 'remove-device') {
           await api(`/v1/admin/kids/${encodeURIComponent(kidId)}/devices/${encodeURIComponent(button.dataset.device)}`, {
-            method: "DELETE",
+            method: 'DELETE',
           });
           await loadKids();
-        } else if (action === "rename") {
-          const input = card.querySelector(".display-name");
+        } else if (action === 'rename') {
+          const input = card.querySelector('.display-name');
           await api(`/v1/admin/kids/${encodeURIComponent(kidId)}`, {
-            method: "PATCH", body: JSON.stringify({ display_name: input.value.trim() }),
+            method: 'PATCH', body: JSON.stringify({ display_name: input.value.trim() }),
           });
           await loadKids();
-        } else if (action === "remove-name") {
+        } else if (action === 'remove-name') {
           await api(`/v1/admin/kids/${encodeURIComponent(kidId)}/names/${encodeURIComponent(button.dataset.name)}`, {
-            method: "DELETE",
+            method: 'DELETE',
           });
           await loadKids();
-        } else if (action === "toggle-active") {
+        } else if (action === 'toggle-active') {
           await api(`/v1/admin/kids/${encodeURIComponent(kidId)}`, {
-            method: "PATCH", body: JSON.stringify({ active: card.dataset.active !== "true" }),
+            method: 'PATCH', body: JSON.stringify({ active: card.dataset.active !== 'true' }),
           });
           await loadKids();
-        } else if (action === "ledger") {
+        } else if (action === 'ledger') {
           await showLedger(card);
         }
       } catch (error) {
-        setStatus(error.message, true);
+        setKidsMessage(error.message, true);
       }
     });
 
-    $("#add-kid").addEventListener("submit", async (event) => {
+    document.querySelector('#add-kid-form').addEventListener('submit', async (event) => {
       event.preventDefault();
-      const form = new FormData(event.target);
-      const body = {
-        id: String(form.get("id") || "").trim(),
-        display_name: String(form.get("display_name") || "").trim(),
-      };
-      const luantiName = String(form.get("luanti_name") || "").trim();
-      if (luantiName) body.luanti_name = luantiName;
+      if (!isAdmin()) return;
+      const id = document.querySelector('#add-kid-id').value.trim();
+      const display_name = document.querySelector('#add-kid-name').value.trim();
+      const luanti_name = document.querySelector('#add-kid-luanti').value.trim();
+      const body = { id, display_name };
+      if (luanti_name) body.luanti_name = luanti_name;
       try {
-        await api("/v1/admin/kids", { method: "POST", body: JSON.stringify(body) });
+        await api('/v1/admin/kids', { method: 'POST', body: JSON.stringify(body) });
         event.target.reset();
-        setStatus(`Created ${body.id}.`);
+        setKidsMessage(`Created ${id}.`);
         await loadKids();
       } catch (error) {
-        setStatus(error.message, true);
+        setKidsMessage(error.message, true);
       }
     });
 
-    $("#load").addEventListener("click", async () => {
-      const value = $("#token").value.trim();
-      if (!value) { setStatus("Enter the admin token.", true); return; }
-      setToken(value);
-      await loadKids();
-    });
-
-    $("#forget").addEventListener("click", () => {
-      sessionStorage.removeItem(TOKEN_KEY);
-      $("#token").value = "";
-      kidsEl.innerHTML = "";
-      setStatus("Token forgotten.");
-    });
-
-    if (getToken()) {
-      $("#token").value = getToken();
-      loadKids();
+    async function loadUsers() {
+      if (!isAdmin()) return;
+      try {
+        const { users } = await api('/api/admin/users');
+        renderUsers(users);
+      } catch (error) {
+        setUserMessage(error.message, true);
+      }
     }
+
+    function renderUsers(users) {
+      usersList.innerHTML = users.length ? users.map((user) => `
+        <div class="user-row">
+          <div class="user-row-main">
+            <strong>${esc(user.username)}</strong>
+            <small>${esc(user.display_name || user.username)}</small>
+          </div>
+          <span class="role-badge">${user.role === 'admin' ? 'Admin' : 'User'}</span>
+          <span class="user-row-meta">Created ${new Date(user.created_at * 1000).toLocaleDateString()}${user.last_login_at ? ` · Last login ${new Date(user.last_login_at * 1000).toLocaleString()}` : ' · Never signed in'}</span>
+        </div>`).join("") : '<p class="table-empty">No additional accounts yet. The admin key remains the bootstrap login.</p>';
+    }
+
+    createUserForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!isAdmin()) return;
+      const payload = {
+        username: document.querySelector('#new-username').value.trim(),
+        display_name: document.querySelector('#new-display-name').value.trim(),
+        password: document.querySelector('#new-password').value,
+        role: document.querySelector('#new-role').value,
+      };
+      try {
+        const result = await api('/api/admin/users', { method: 'POST', body: JSON.stringify(payload) });
+        setUserMessage(`Account ${result.user.username} created.`);
+        createUserForm.reset();
+        await loadUsers();
+      } catch (error) {
+        setUserMessage(error.message, true);
+      }
+    });
+
+    function renderMqttStatus(status) {
+      if (!status || !status.connected) {
+        mqttStatus.className = status && status.last_error ? 'error' : 'muted';
+        mqttStatus.textContent = status && status.last_error
+          ? `Disconnected: ${status.last_error}`
+          : 'MQTT broker not connected.';
+        return;
+      }
+      mqttStatus.className = 'connected';
+      mqttStatus.textContent = `Connected${status.last_connected_at ? ` since ${new Date(status.last_connected_at * 1000).toLocaleString()}` : ''}.`;
+    }
+
+    function fillMqttSettings(data) {
+      const settings = data.settings || {};
+      document.querySelector('#mqtt-enabled').checked = !!settings.enabled;
+      document.querySelector('#mqtt-host').value = settings.host || '';
+      document.querySelector('#mqtt-port').value = settings.port || 1883;
+      document.querySelector('#mqtt-username').value = settings.username || '';
+      document.querySelector('#mqtt-tls').checked = !!settings.tls;
+      document.querySelector('#mqtt-discovery-enabled').checked = settings.discovery_enabled !== false;
+      document.querySelector('#mqtt-discovery-prefix').value = settings.discovery_prefix || 'homeassistant';
+      document.querySelector('#mqtt-base-topic').value = settings.base_topic || 'luanti-timebox';
+      document.querySelector('#mqtt-client-id').value = settings.client_id || '';
+      const password = document.querySelector('#mqtt-password');
+      password.value = '';
+      password.placeholder = settings.password_set ? 'stored password — leave blank to keep' : 'broker password';
+      document.querySelector('#mqtt-clear-password').checked = false;
+      renderMqttStatus(data.status);
+    }
+
+    async function loadMqttSettings() {
+      if (!isAdmin()) return;
+      try {
+        fillMqttSettings(await api('/api/admin/mqtt'));
+      } catch (error) {
+        renderMqttStatus({ last_error: error.message });
+      }
+    }
+
+    document.querySelector('#mqtt-refresh').addEventListener('click', loadMqttSettings);
+    document.querySelector('#mqtt-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!isAdmin()) return;
+      const payload = {
+        enabled: document.querySelector('#mqtt-enabled').checked,
+        host: document.querySelector('#mqtt-host').value.trim(),
+        port: Number(document.querySelector('#mqtt-port').value),
+        username: document.querySelector('#mqtt-username').value.trim(),
+        tls: document.querySelector('#mqtt-tls').checked,
+        discovery_enabled: document.querySelector('#mqtt-discovery-enabled').checked,
+        discovery_prefix: document.querySelector('#mqtt-discovery-prefix').value.trim(),
+        base_topic: document.querySelector('#mqtt-base-topic').value.trim(),
+        client_id: document.querySelector('#mqtt-client-id').value.trim(),
+      };
+      const password = document.querySelector('#mqtt-password').value;
+      if (document.querySelector('#mqtt-clear-password').checked) payload.password = '';
+      else if (password) payload.password = password;
+      try {
+        const result = await api('/api/admin/mqtt', { method: 'PUT', body: JSON.stringify(payload) });
+        fillMqttSettings(result);
+        document.querySelector('#mqtt-clear-password').checked = false;
+        setMqttMessage('MQTT settings saved.');
+      } catch (error) {
+        renderMqttStatus({ last_error: error.message });
+        setMqttMessage(error.message, true);
+      }
+    });
+
+    function navigate(section) {
+      const sections = {
+        kids: { title: 'Kids', eyebrow: 'Overview' },
+        administrate: { title: 'Administrate', eyebrow: 'Server and access' },
+        profile: { title: 'Profile', eyebrow: 'Your account' },
+      };
+      if (!sections[section] || (section === 'administrate' && !isAdmin())) {
+        section = 'kids';
+      }
+      activeSection = section;
+      for (const key of Object.keys(sections)) {
+        const page = document.querySelector(`#section-${key}`);
+        if (page) page.hidden = key !== section;
+      }
+      document.querySelectorAll('.nav-item[data-section]').forEach(item => {
+        item.classList.toggle('active', item.dataset.section === section);
+      });
+      document.querySelector('#page-title').textContent = sections[section].title;
+      document.querySelector('#page-eyebrow').textContent = sections[section].eyebrow;
+      closeMobileSidebar();
+      if (location.hash !== `#${section}`) history.replaceState(null, '', `#${section}`);
+      if (section === 'kids') {
+        loadKids();
+      } else if (section === 'administrate') {
+        loadMqttSettings();
+        loadUsers();
+      } else if (section === 'profile') {
+        renderProfile();
+      }
+    }
+
+    function applySidebarState() {
+      const collapsed = localStorage.getItem('sidebar-collapsed') === '1';
+      appShell.classList.toggle('sidebar-collapsed', collapsed);
+      document.querySelector('#sidebar-collapse').setAttribute('aria-expanded', String(!collapsed));
+    }
+
+    function openMobileSidebar() {
+      appShell.classList.add('sidebar-open');
+    }
+
+    function closeMobileSidebar() {
+      appShell.classList.remove('sidebar-open');
+    }
+
+    async function bootstrap() {
+      applySidebarState();
+      if (!authToken) {
+        showLogin();
+        return;
+      }
+      try {
+        const { user } = await api('/api/auth/me');
+        currentUser = user;
+        showApp();
+        const initial = location.hash.slice(1);
+        navigate(['kids', 'administrate', 'profile'].includes(initial) ? initial : 'kids');
+      } catch (_) {
+        clearSession();
+        showLogin();
+      }
+    }
+
+    loginTabs.forEach(tab => tab.addEventListener('click', () => setLoginMode(tab.dataset.loginMode)));
+    loginForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      loginError.textContent = '';
+      const submit = loginForm.querySelector('button[type=submit]');
+      submit.disabled = true;
+      try {
+        const body = loginMode === 'admin'
+          ? { admin_key: document.querySelector('#login-admin-key').value }
+          : {
+              username: document.querySelector('#login-username').value.trim(),
+              password: document.querySelector('#login-password').value,
+            };
+        const result = await api('/api/auth/login', { method: 'POST', body: JSON.stringify(body) }, { skipAuth: true });
+        authToken = result.token;
+        currentUser = result.user;
+        sessionStorage.setItem(sessionTokenKey, authToken);
+        document.querySelector('#login-admin-key').value = '';
+        document.querySelector('#login-password').value = '';
+        showApp();
+        navigate(location.hash.slice(1) || 'kids');
+      } catch (error) {
+        loginError.textContent = error.message;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+
+    document.querySelector('#logout-button').addEventListener('click', logout);
+    document.querySelector('#profile-logout').addEventListener('click', logout);
+    document.querySelector('#user-chip').addEventListener('click', () => navigate('profile'));
+    document.querySelectorAll('.nav-item[data-section]').forEach(item => {
+      item.addEventListener('click', () => navigate(item.dataset.section));
+    });
+    document.querySelector('#sidebar-collapse').addEventListener('click', () => {
+      const collapsed = !appShell.classList.contains('sidebar-collapsed');
+      appShell.classList.toggle('sidebar-collapsed', collapsed);
+      localStorage.setItem('sidebar-collapsed', collapsed ? '1' : '0');
+      document.querySelector('#sidebar-collapse').setAttribute('aria-expanded', String(!collapsed));
+    });
+    document.querySelector('#mobile-menu').addEventListener('click', openMobileSidebar);
+    document.querySelector('#sidebar-scrim').addEventListener('click', closeMobileSidebar);
+    window.addEventListener('hashchange', () => {
+      if (currentUser) navigate(location.hash.slice(1) || 'kids');
+    });
+
+    bootstrap();
   </script>
 </body>
 </html>

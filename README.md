@@ -28,10 +28,18 @@ export CREDIT_TOKEN="$(openssl rand -hex 32)"   # optional, for future game inte
 docker compose up -d --build
 ```
 
-Open `https://luanti.lan.plevka.cz/admin`, enter `ADMIN_TOKEN`, and:
+Open `https://luanti.lan.plevka.cz/admin`. On the **Admin key** tab, enter
+`ADMIN_TOKEN`. On the **Administrate** page, create a username and password
+account, then use the **Username & password** tab for normal sign-in.
+
+Administrators can manage kids and MQTT settings. User accounts can view kids
+and balances, but cannot change them.
+
+Once signed in:
 
 1. Add a kid with a display name and one Luanti player name.
-2. Add another Luanti name for each additional game.
+2. Add another Luanti name for each additional game, and device IDs for
+   singleplayer computers if needed.
 3. Grant minutes with the +5, +15, or +30 buttons, or the signed custom field.
 
 The compose service joins the external `traefik` network and is routed through
@@ -45,6 +53,43 @@ The service stores data in `./data/timebox.db`. Back it up with:
 ```bash
 sqlite3 data/timebox.db ".backup 'data/timebox-$(date +%F).db'"
 ```
+
+## MQTT / Home Assistant
+
+Configure the broker on **Administrate -> MQTT / Home Assistant**:
+
+- enable MQTT, set the host, port, TLS and credentials;
+- leave the password blank to keep the stored one;
+- keep **Publish Home Assistant discovery** enabled, prefix
+  `homeassistant`, base topic `luanti-timebox`.
+
+The broker password is encrypted in SQLite using a key derived from
+`ADMIN_TOKEN`. If `ADMIN_TOKEN` changes, re-enter the broker password.
+
+For each kid, Home Assistant gets a device with:
+
+- **Balance** sensor (minutes);
+- **Set balance** number entity (0-1440 minutes, box mode);
+- **Playing** binary sensor;
+- **Add 5 minutes**, **Subtract 5 minutes**, **Add 15 minutes**, and
+  **Subtract 15 minutes** buttons.
+
+Suggested automation: use the number entity for an exact balance, or the
+buttons for quick top-ups. Commands add or subtract through the same ledger as
+the admin page.
+
+Topics use the configured base topic, default `luanti-timebox`:
+
+```text
+luanti-timebox/status
+luanti-timebox/kids/<kid>/state
+luanti-timebox/kids/<kid>/balance/set
+luanti-timebox/kids/<kid>/add
+luanti-timebox/kids/<kid>/subtract
+```
+
+The LWT marks the entities offline when the service disconnects. Home Assistant
+must have the MQTT integration configured with the same broker.
 
 ## Releases
 

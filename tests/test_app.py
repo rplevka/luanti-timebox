@@ -5,7 +5,16 @@ def auth(token: str) -> dict[str, str]:
 def test_admin_page_is_served(client):
     resp = client.get("/admin")
     assert resp.status_code == 200
-    assert "Timebox Admin" in resp.text
+    assert "Timebox" in resp.text
+    assert "Username &amp; password" in resp.text
+    assert "Admin key" in resp.text
+    assert "MQTT / Home Assistant" in resp.text
+
+
+def test_login_wallpaper_is_served(client):
+    resp = client.get("/static/login-wallpaper.svg")
+    assert resp.status_code == 200
+    assert "svg" in resp.text
 
 
 def test_root_redirects_to_admin(client):
@@ -24,4 +33,7 @@ def test_admin_page_has_session_and_rename_controls(client):
     text = client.get("/admin").text
     assert "active=true" in text
     assert "Rename" in text
+    assert "mqtt-form" in text
+    assert "create-user-form" in text
+    assert "profile-logout" in text
 

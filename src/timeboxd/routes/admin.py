@@ -5,7 +5,7 @@ import sqlite3
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from ..auth import require_admin_token
+from ..auth import require_admin_token, require_user
 from ..errors import ApiError
 from ..schemas import (
     AddDeviceRequest,
@@ -14,11 +14,7 @@ from ..schemas import (
     UpdateKidRequest,
 )
 
-router = APIRouter(
-    prefix="/v1/admin",
-    tags=["admin"],
-    dependencies=[Depends(require_admin_token)],
-)
+router = APIRouter(prefix="/v1/admin", tags=["admin"])
 
 KID_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
@@ -95,14 +91,20 @@ def _add_device(
 
 
 @router.get("/kids")
-def list_kids(request: Request) -> list[dict]:
+def list_kids(
+    request: Request, _: None = Depends(require_user)
+) -> list[dict]:
     with request.app.state.db.read() as conn:
         rows = conn.execute("SELECT * FROM kids ORDER BY created_at, id").fetchall()
         return [_kid_json(conn, row) for row in rows]
 
 
 @router.post("/kids", status_code=201)
-def create_kid(body: CreateKidRequest, request: Request) -> dict:
+def create_kid(
+    body: CreateKidRequest,
+    request: Request,
+    _: None = Depends(require_admin_token),
+) -> dict:
     _validate_kid_id(body.id)
     display_name = body.display_name.strip()
     if not display_name:
@@ -124,7 +126,12 @@ def create_kid(body: CreateKidRequest, request: Request) -> dict:
 
 
 @router.patch("/kids/{kid_id}")
-def update_kid(kid_id: str, body: UpdateKidRequest, request: Request) -> dict:
+def update_kid(
+    kid_id: str,
+    body: UpdateKidRequest,
+    request: Request,
+    _: None = Depends(require_admin_token),
+) -> dict:
     _validate_kid_id(kid_id)
     with request.app.state.db.transaction() as conn:
         _get_kid(conn, kid_id)
@@ -146,7 +153,12 @@ def update_kid(kid_id: str, body: UpdateKidRequest, request: Request) -> dict:
 
 
 @router.post("/kids/{kid_id}/names")
-def add_name(kid_id: str, body: AddNameRequest, request: Request) -> dict:
+def add_name(
+    kid_id: str,
+    body: AddNameRequest,
+    request: Request,
+    _: None = Depends(require_admin_token),
+) -> dict:
     _validate_kid_id(kid_id)
     now = request.app.state.clock()
     with request.app.state.db.transaction() as conn:
@@ -157,7 +169,12 @@ def add_name(kid_id: str, body: AddNameRequest, request: Request) -> dict:
 
 
 @router.delete("/kids/{kid_id}/names/{luanti_name}")
-def remove_name(kid_id: str, luanti_name: str, request: Request) -> dict:
+def remove_name(
+    kid_id: str,
+    luanti_name: str,
+    request: Request,
+    _: None = Depends(require_admin_token),
+) -> dict:
     _validate_kid_id(kid_id)
     with request.app.state.db.transaction() as conn:
         _get_kid(conn, kid_id)
@@ -172,7 +189,10 @@ def remove_name(kid_id: str, luanti_name: str, request: Request) -> dict:
 
 @router.post("/kids/{kid_id}/devices")
 def add_device(
-    kid_id: str, body: AddDeviceRequest, request: Request
+    kid_id: str,
+    body: AddDeviceRequest,
+    request: Request,
+    _: None = Depends(require_admin_token),
 ) -> dict:
     _validate_kid_id(kid_id)
     now = request.app.state.clock()
@@ -184,7 +204,12 @@ def add_device(
 
 
 @router.delete("/kids/{kid_id}/devices/{device_id}")
-def remove_device(kid_id: str, device_id: str, request: Request) -> dict:
+def remove_device(
+    kid_id: str,
+    device_id: str,
+    request: Request,
+    _: None = Depends(require_admin_token),
+) -> dict:
     _validate_kid_id(kid_id)
     with request.app.state.db.transaction() as conn:
         _get_kid(conn, kid_id)
@@ -202,6 +227,7 @@ def get_ledger(
     kid_id: str,
     request: Request,
     limit: int = Query(default=50, ge=1, le=200),
+    _: None = Depends(require_user),
 ) -> list[dict]:
     _validate_kid_id(kid_id)
     with request.app.state.db.read() as conn:
@@ -217,7 +243,9 @@ def get_ledger(
 
 @router.get("/sessions")
 def get_sessions(
-    request: Request, active: bool = Query(default=False)
+    request: Request,
+    active: bool = Query(default=False),
+    _: None = Depends(require_user),
 ) -> list[dict]:
     query = "SELECT * FROM sessions"
     params: tuple = ()
@@ -230,5 +258,5 @@ def get_sessions(
 
 
 @router.get("/health")
-def health() -> dict:
+def health(_: None = Depends(require_admin_token)) -> dict:
     return {"status": "ok"}
