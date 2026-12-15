@@ -86,6 +86,8 @@ secure.http_mods = timebox
 timebox.service_url = https://luanti.lan.plevka.cz
 timebox.token = <MOD_TOKEN>
 timebox.heartbeat_seconds = 30
+# Optional stable ID for this computer, for example:
+# timebox.device_id = kuba-pc
 ```
 
 For an existing world, add this to its `world.mt`, or enable `timebox` through
@@ -96,6 +98,43 @@ load_mod_timebox = true
 ```
 
 New worlds created with a game that contains the mod load it by default.
+
+### Singleplayer names and device IDs
+
+Luanti's simple singleplayer mode always uses the player name `singleplayer`;
+the `name` setting in `minetest.conf` does not change it.
+
+Each child on a different computer can keep playing simple singleplayer using
+a device ID. Set a distinct value in each computer's `minetest.conf`:
+
+```ini
+timebox.device_id = kuba-pc
+```
+
+Then add that same device ID to the matching child in the admin page. The mod
+sends the device ID with every request. The service resolves a known device ID
+first, then falls back to the Luanti player name. Username-based setup still
+works unchanged. If `timebox.device_id` is omitted, the mod uses its generated
+per-installation `client_id`.
+
+Alternatively, use local host mode with a real player name. In the main menu,
+select the world, check **Host Server**, enter the child's name, and press
+**Host Game**. Add this to keep the local server bound to localhost:
+
+```ini
+bind_address = 127.0.0.1
+```
+
+Or create one launcher per child:
+
+```bash
+luanti --go --world ~/.minetest/worlds/<world> --name kuba
+luanti --go --world ~/.minetest/worlds/<world> --name pata
+```
+
+Register `kuba` and `pata` as Luanti names for the matching children in the
+admin page. Existing `singleplayer` player data stays under the name
+`singleplayer`.
 
 This local install is enough for your own games. Listing the mod on ContentDB
 is optional; it only makes it discoverable to other Luanti players. If you want

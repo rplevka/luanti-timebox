@@ -15,7 +15,7 @@ function http.fetch(request, callback)
     })
 end
 
-local api = Api.new(core, http, "http://nas:8088", "tok")
+local api = Api.new(core, http, "http://nas:8088", "tok", "kuba-pc")
 local started = false
 api.start("kid1", "c1", "w1", function(result, err)
     started = true
@@ -32,6 +32,7 @@ assert(headers[2] == "Content-Type: application/json")
 assert(http.requests[1].headers == nil, "Luanti ignores a map named headers")
 assert(http.requests[1].data.luanti_name == "kid1")
 assert(http.requests[1].data.client_id == "c1")
+assert(http.requests[1].data.device_id == "kuba-pc")
 assert(http.requests[1].timeout == 5)
 
 http.requests = {}
@@ -41,6 +42,7 @@ api.heartbeat("s1", "kid1", function(result, err)
 end)
 assert(http.requests[1].url == "http://nas:8088/v1/play/sessions/s1/heartbeat")
 assert(http.requests[1].data.luanti_name == "kid1")
+assert(http.requests[1].data.device_id == "kuba-pc")
 
 http.requests = {}
 api.finish("s1", "kid1", 42, function(result, err)
@@ -48,6 +50,7 @@ api.finish("s1", "kid1", 42, function(result, err)
 end)
 assert(http.requests[1].url == "http://nas:8088/v1/play/sessions/s1/end")
 assert(http.requests[1].data.reported_elapsed_seconds == 42)
+assert(http.requests[1].data.device_id == "kuba-pc")
 
 local closed_http = {
     fetch = function(request, callback)

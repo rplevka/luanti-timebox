@@ -1,8 +1,35 @@
 local Harness = dofile("tests/mod/lifecycle_harness.lua")
 
-local function fresh()
+local function fresh(settings)
     os.execute("rm -rf /tmp/timebox-lifecycle")
-    return Harness.new().load()
+    local h = Harness.new()
+    if settings then
+        for key, value in pairs(settings) do
+            h.settings[key] = value
+        end
+    end
+    return h.load()
+end
+
+-- Configured device ID must be sent with start requests.
+do
+    local h = fresh({["timebox.device_id"] = "kuba-pc"})
+    h.http.queue = {
+        {succeeded = true, code = 201, data = {session_id = "s1", remaining_seconds = 20, heartbeat_seconds = 30}},
+    }
+    h.join("singleplayer")
+    assert(h.http.requests[1].data.device_id == "kuba-pc")
+end
+
+-- Without a configured device ID, the generated client ID is used.
+do
+    local h = fresh()
+    h.http.queue = {
+        {succeeded = true, code = 201, data = {session_id = "s1", remaining_seconds = 20, heartbeat_seconds = 30}},
+    }
+    h.join("kid1")
+    assert(type(h.http.requests[1].data.device_id) == "string")
+    assert(#h.http.requests[1].data.device_id > 0)
 end
 
 -- The next heartbeat after "1 second left" must wait one second, then do the

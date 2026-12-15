@@ -101,6 +101,10 @@
         <span class="name">${esc(name.luanti_name)}
           <button data-action="remove-name" data-name="${esc(name.luanti_name)}" title="Remove">×</button>
         </span>`).join("");
+      const devices = (kid.devices || []).map((device) => `
+        <span class="name">device: ${esc(device.device_id)}
+          <button data-action="remove-device" data-device="${esc(device.device_id)}" title="Remove">×</button>
+        </span>`).join("");
       return `
         <div class="card kid" data-id="${esc(kid.id)}" data-active="${kid.active}">
           <div class="row" style="justify-content: space-between">
@@ -120,6 +124,11 @@
           <div class="row">
             <input class="new-name" placeholder="Add Luanti name">
             <button data-action="add-name">Add name</button>
+          </div>
+          <div class="names">${devices || '<span class="muted">No device IDs</span>'}</div>
+          <div class="row">
+            <input class="new-device" placeholder="Add device ID (timebox.device_id)">
+            <button data-action="add-device">Add device</button>
           </div>
           <div class="grant">
             <button data-action="grant" data-minutes="5">+5 min</button>
@@ -217,6 +226,17 @@
           const input = card.querySelector(".new-name");
           await api(`/v1/admin/kids/${encodeURIComponent(kidId)}/names`, {
             method: "POST", body: JSON.stringify({ luanti_name: input.value.trim() }),
+          });
+          await loadKids();
+        } else if (action === "add-device") {
+          const input = card.querySelector(".new-device");
+          await api(`/v1/admin/kids/${encodeURIComponent(kidId)}/devices`, {
+            method: "POST", body: JSON.stringify({ device_id: input.value.trim() }),
+          });
+          await loadKids();
+        } else if (action === "remove-device") {
+          await api(`/v1/admin/kids/${encodeURIComponent(kidId)}/devices/${encodeURIComponent(button.dataset.device)}`, {
+            method: "DELETE",
           });
           await loadKids();
         } else if (action === "rename") {

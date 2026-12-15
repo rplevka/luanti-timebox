@@ -26,6 +26,7 @@ def start(
                 body.client_id,
                 body.world_name,
                 request.app.state.clock(),
+                device_id=body.device_id,
             )
         except ApiError as exc:
             if exc.code != "no_time":
@@ -54,6 +55,7 @@ def heartbeat(
             session_id,
             body.luanti_name,
             request.app.state.clock(),
+            device_id=body.device_id,
         )
     return {"remaining_seconds": result.remaining_seconds, "stop": result.stop}
 
@@ -73,6 +75,7 @@ def end(
             body.luanti_name,
             body.reported_elapsed_seconds,
             request.app.state.clock(),
+            device_id=body.device_id,
         )
     return {
         "remaining_seconds": result.remaining_seconds,

@@ -29,13 +29,24 @@ class EndResult:
 
 
 def _resolve_kid(
-    conn: sqlite3.Connection, luanti_name: str, require_active: bool = True
+    conn: sqlite3.Connection,
+    luanti_name: str,
+    device_id: str | None = None,
+    require_active: bool = True,
 ) -> str:
-    row = conn.execute(
-        "SELECT k.id, k.active FROM kid_names n "
-        "JOIN kids k ON k.id = n.kid_id WHERE n.luanti_name = ?",
-        (luanti_name,),
-    ).fetchone()
+    row = None
+    if device_id:
+        row = conn.execute(
+            "SELECT k.id, k.active FROM kid_devices d "
+            "JOIN kids k ON k.id = d.kid_id WHERE d.device_id = ?",
+            (device_id,),
+        ).fetchone()
+    if row is None:
+        row = conn.execute(
+            "SELECT k.id, k.active FROM kid_names n "
+            "JOIN kids k ON k.id = n.kid_id WHERE n.luanti_name = ?",
+            (luanti_name,),
+        ).fetchone()
     if row is None:
         raise ApiError(403, "unknown_player")
     if require_active and not int(row["active"]):
@@ -73,8 +84,9 @@ def start_session(
     client_id: str,
     world_name: str | None,
     now: int,
+    device_id: str | None = None,
 ) -> StartResult:
-    kid_id = _resolve_kid(conn, luanti_name)
+    kid_id = _resolve_kid(conn, luanti_name, device_id)
     active = _active_session(conn, kid_id)
     if active is not None:
         if active["client_id"] == client_id:
@@ -105,13 +117,14 @@ def heartbeat_session(
     session_id: str,
     luanti_name: str,
     now: int,
+    device_id: str | None = None,
 ) -> HeartbeatResult:
     session = conn.execute(
         "SELECT * FROM sessions WHERE id = ?", (session_id,)
     ).fetchone()
     if session is None:
         raise ApiError(404, "not_found")
-    kid_id = _resolve_kid(conn, luanti_name)
+    kid_id = _resolve_kid(conn, luanti_name, device_id)
     if session["kid_id"] != kid_id:
         raise ApiError(403, "unknown_player")
     if session["ended_at"] is not None:
@@ -202,13 +215,16 @@ def end_session(
     luanti_name: str,
     reported_elapsed_seconds: int | None,
     now: int,
+    device_id: str | None = None,
 ) -> EndResult:
     session = conn.execute(
         "SELECT * FROM sessions WHERE id = ?", (session_id,)
     ).fetchone()
     if session is None:
         raise ApiError(404, "not_found")
-    kid_id = _resolve_kid(conn, luanti_name, require_active=False)
+    kid_id = _resolve_kid(
+        conn, luanti_name, device_id, require_active=False
+    )
     if session["kid_id"] != kid_id:
         raise ApiError(403, "unknown_player")
     if session["ended_at"] is not None:

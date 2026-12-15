@@ -37,8 +37,13 @@ local UI = dofile(modpath .. DIR_DELIM .. "ui.lua")
 local state = State.new(
     core, core.get_mod_data_path() .. DIR_DELIM .. "timebox"
 )
-local api = Api.new(core, http, service_url, token)
 local client_id = state.get_client_id()
+local device_id = setting("timebox.device_id", "")
+if device_id == "" then
+    device_id = client_id
+end
+core.log("action", "[timebox] device id: " .. device_id)
+local api = Api.new(core, http, service_url, token, device_id)
 local world_name = core.get_worldpath():match("([^/\\]+)$") or "world"
 local players = {}
 

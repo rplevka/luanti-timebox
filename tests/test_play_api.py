@@ -28,6 +28,38 @@ def test_start_unknown_name_returns_403(client, settings):
     assert resp.json() == {"error": "unknown_player"}
 
 
+def test_start_singleplayer_with_device_id_returns_session(client, settings, kid, db):
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO kid_devices (kid_id, device_id, created_at) "
+            "VALUES (?, ?, ?)",
+            ("kid1", "kuba-pc", 1000),
+        )
+    resp = client.post(
+        "/v1/play/sessions",
+        headers=auth(settings.mod_token),
+        json={
+            "luanti_name": "singleplayer",
+            "client_id": "client-pc",
+            "device_id": "kuba-pc",
+        },
+    )
+    assert resp.status_code == 201
+    session_id = resp.json()["session_id"]
+    heartbeat = client.post(
+        f"/v1/play/sessions/{session_id}/heartbeat",
+        headers=auth(settings.mod_token),
+        json={"luanti_name": "singleplayer", "device_id": "kuba-pc"},
+    )
+    assert heartbeat.status_code == 200
+    ended = client.post(
+        f"/v1/play/sessions/{session_id}/end",
+        headers=auth(settings.mod_token),
+        json={"luanti_name": "singleplayer", "device_id": "kuba-pc"},
+    )
+    assert ended.status_code == 200
+
+
 def test_start_second_live_client_returns_409(client, settings, started):
     resp = client.post(
         "/v1/play/sessions",

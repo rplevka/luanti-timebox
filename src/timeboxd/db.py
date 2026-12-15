@@ -21,6 +21,13 @@ CREATE TABLE IF NOT EXISTS kid_names (
     PRIMARY KEY (kid_id, luanti_name)
 );
 
+CREATE TABLE IF NOT EXISTS kid_devices (
+    kid_id          TEXT NOT NULL REFERENCES kids(id),
+    device_id       TEXT NOT NULL UNIQUE,
+    created_at      INTEGER NOT NULL,
+    PRIMARY KEY (kid_id, device_id)
+);
+
 CREATE TABLE IF NOT EXISTS ledger (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     kid_id          TEXT NOT NULL REFERENCES kids(id),

@@ -7,7 +7,12 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from ..auth import require_admin_token
 from ..errors import ApiError
-from ..schemas import AddNameRequest, CreateKidRequest, UpdateKidRequest
+from ..schemas import (
+    AddDeviceRequest,
+    AddNameRequest,
+    CreateKidRequest,
+    UpdateKidRequest,
+)
 
 router = APIRouter(
     prefix="/v1/admin",
@@ -16,6 +21,7 @@ router = APIRouter(
 )
 
 KID_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
 
 def _validate_kid_id(kid_id: str) -> None:
@@ -25,6 +31,11 @@ def _validate_kid_id(kid_id: str) -> None:
 
 def _validate_name(name: str) -> None:
     if not name or len(name) > 64 or any(char.isspace() for char in name):
+        raise ApiError(422, "validation_error")
+
+
+def _validate_device_id(device_id: str) -> None:
+    if not DEVICE_ID_RE.fullmatch(device_id):
         raise ApiError(422, "validation_error")
 
 
@@ -41,12 +52,18 @@ def _kid_json(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
         "WHERE kid_id = ? ORDER BY created_at, luanti_name",
         (row["id"],),
     ).fetchall()
+    devices = conn.execute(
+        "SELECT device_id, created_at FROM kid_devices "
+        "WHERE kid_id = ? ORDER BY created_at, device_id",
+        (row["id"],),
+    ).fetchall()
     return {
         "id": row["id"],
         "display_name": row["display_name"],
         "balance_seconds": int(row["balance_seconds"]),
         "active": bool(row["active"]),
         "names": [dict(name) for name in names],
+        "devices": [dict(device) for device in devices],
     }
 
 
@@ -59,6 +76,21 @@ def _add_name(conn: sqlite3.Connection, kid_id: str, name: str, now: int) -> Non
     conn.execute(
         "INSERT INTO kid_names (kid_id, luanti_name, created_at) VALUES (?, ?, ?)",
         (kid_id, name, now),
+    )
+
+
+def _add_device(
+    conn: sqlite3.Connection, kid_id: str, device_id: str, now: int
+) -> None:
+    _validate_device_id(device_id)
+    if conn.execute(
+        "SELECT 1 FROM kid_devices WHERE device_id = ?", (device_id,)
+    ).fetchone():
+        raise ApiError(409, "device_exists")
+    conn.execute(
+        "INSERT INTO kid_devices (kid_id, device_id, created_at) "
+        "VALUES (?, ?, ?)",
+        (kid_id, device_id, now),
     )
 
 
@@ -132,6 +164,33 @@ def remove_name(kid_id: str, luanti_name: str, request: Request) -> dict:
         cursor = conn.execute(
             "DELETE FROM kid_names WHERE kid_id = ? AND luanti_name = ?",
             (kid_id, luanti_name),
+        )
+        if cursor.rowcount == 0:
+            raise ApiError(404, "not_found")
+    return {"deleted": True}
+
+
+@router.post("/kids/{kid_id}/devices")
+def add_device(
+    kid_id: str, body: AddDeviceRequest, request: Request
+) -> dict:
+    _validate_kid_id(kid_id)
+    now = request.app.state.clock()
+    with request.app.state.db.transaction() as conn:
+        _get_kid(conn, kid_id)
+        _add_device(conn, kid_id, body.device_id, now)
+        row = _get_kid(conn, kid_id)
+        return _kid_json(conn, row)
+
+
+@router.delete("/kids/{kid_id}/devices/{device_id}")
+def remove_device(kid_id: str, device_id: str, request: Request) -> dict:
+    _validate_kid_id(kid_id)
+    with request.app.state.db.transaction() as conn:
+        _get_kid(conn, kid_id)
+        cursor = conn.execute(
+            "DELETE FROM kid_devices WHERE kid_id = ? AND device_id = ?",
+            (kid_id, device_id),
         )
         if cursor.rowcount == 0:
             raise ApiError(404, "not_found")

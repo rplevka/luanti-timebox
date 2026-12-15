@@ -1,6 +1,6 @@
 local M = {}
 
-function M.new(core, http, base_url, token)
+function M.new(core, http, base_url, token, device_id)
     local self = {}
 
     local function request(method, path, payload, callback)
@@ -14,6 +14,9 @@ function M.new(core, http, base_url, token)
             timeout = 5,
         }
         if payload ~= nil then
+            if device_id ~= nil and device_id ~= "" then
+                payload.device_id = device_id
+            end
             req.data = core.write_json(payload)
         end
         http.fetch(req, function(res)

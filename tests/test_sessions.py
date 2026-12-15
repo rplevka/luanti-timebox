@@ -132,3 +132,131 @@ def test_end_works_for_inactive_kid(db, settings, kid_id):
         assert result.charged_seconds == 60
         assert result.remaining_seconds == 540
 
+
+def test_start_device_maps_singleplayer(db, settings, kid_id):
+    with db.transaction() as conn:
+        credit(conn, kid_id, 600, "test", "key-1", 1000)
+        conn.execute(
+            "INSERT INTO kid_devices (kid_id, device_id, created_at) "
+            "VALUES (?, ?, ?)",
+            (kid_id, "kuba-pc", 1000),
+        )
+        started = start_session(
+            conn,
+            settings,
+            "singleplayer",
+            "singleplayer",
+            "world-a",
+            1000,
+            device_id="kuba-pc",
+        )
+        row = conn.execute(
+            "SELECT kid_id FROM sessions WHERE id = ?", (started.session_id,)
+        ).fetchone()
+        assert row["kid_id"] == kid_id
+
+
+def test_device_takes_precedence_over_name(db, settings, kid_id):
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO kids (id, display_name, balance_seconds, created_at) "
+            "VALUES (?, ?, ?, ?)",
+            ("kid2", "Kid Two", 0, 1000),
+        )
+        conn.execute(
+            "INSERT INTO kid_names (kid_id, luanti_name, created_at) "
+            "VALUES (?, ?, ?)",
+            ("kid2", "singleplayer", 1000),
+        )
+        conn.execute(
+            "INSERT INTO kid_devices (kid_id, device_id, created_at) "
+            "VALUES (?, ?, ?)",
+            (kid_id, "kuba-pc", 1000),
+        )
+        credit(conn, kid_id, 600, "test", "key-1", 1000)
+        started = start_session(
+            conn,
+            settings,
+            "singleplayer",
+            "c1",
+            None,
+            1000,
+            device_id="kuba-pc",
+        )
+        row = conn.execute(
+            "SELECT kid_id FROM sessions WHERE id = ?", (started.session_id,)
+        ).fetchone()
+        assert row["kid_id"] == kid_id
+
+
+def test_device_inactive_does_not_fallback_to_name(db, settings, kid_id):
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO kids (id, display_name, balance_seconds, created_at) "
+            "VALUES (?, ?, ?, ?)",
+            ("kid2", "Kid Two", 0, 1000),
+        )
+        conn.execute(
+            "INSERT INTO kid_names (kid_id, luanti_name, created_at) "
+            "VALUES (?, ?, ?)",
+            ("kid2", "singleplayer", 1000),
+        )
+        conn.execute(
+            "INSERT INTO kid_devices (kid_id, device_id, created_at) "
+            "VALUES (?, ?, ?)",
+            (kid_id, "kuba-pc", 1000),
+        )
+        conn.execute("UPDATE kids SET active = 0 WHERE id = ?", (kid_id,))
+        credit(conn, "kid2", 600, "test", "key-1", 1000)
+        with pytest.raises(ApiError) as exc:
+            start_session(
+                conn,
+                settings,
+                "singleplayer",
+                "c1",
+                None,
+                1000,
+                device_id="kuba-pc",
+            )
+        assert exc.value.status_code == 403
+        assert exc.value.code == "inactive_player"
+
+
+def test_heartbeat_and_end_use_device_identity(db, settings, kid_id):
+    with db.transaction() as conn:
+        credit(conn, kid_id, 600, "test", "key-1", 1000)
+        conn.execute(
+            "INSERT INTO kid_devices (kid_id, device_id, created_at) "
+            "VALUES (?, ?, ?)",
+            (kid_id, "kuba-pc", 1000),
+        )
+        started = start_session(
+            conn,
+            settings,
+            "singleplayer",
+            "c1",
+            None,
+            1000,
+            device_id="kuba-pc",
+        )
+        heartbeat = heartbeat_session(
+            conn,
+            settings,
+            started.session_id,
+            "singleplayer",
+            1030,
+            device_id="kuba-pc",
+        )
+        assert heartbeat.remaining_seconds == 570
+        ended = end_session(
+            conn,
+            settings,
+            started.session_id,
+            "singleplayer",
+            None,
+            1060,
+            device_id="kuba-pc",
+        )
+        assert ended.charged_seconds == 60
+        assert get_balance(conn, kid_id) == 540
+

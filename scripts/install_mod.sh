@@ -29,6 +29,8 @@ secure.http_mods = timebox
 timebox.service_url = https://luanti.lan.plevka.cz
 timebox.token = <MOD_TOKEN>
 timebox.heartbeat_seconds = 30
+# Optional stable ID for this computer:
+# timebox.device_id = kuba-pc
 
 For existing worlds, add this to the world's world.mt, or enable timebox in
 the world configuration screen:
