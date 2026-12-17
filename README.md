@@ -197,9 +197,9 @@ that, upload the release zip to <https://content.luanti.org/> after the release.
   last minute it pulses red and white.
 - At zero, the service returns `stop` and the mod kicks the player.
 - On leave, the mod sends a final `end` with its monotonic elapsed time.
-- If the service is unreachable at join, the mod refuses to start. If it becomes
-  unreachable during play, the mod's local deadline still kicks at the last
-  known balance, and a pending state file settles the session on the next join.
+- If the service is unreachable at join, the mod refuses to start. If the
+  connection is lost during play, the next failed heartbeat kicks the player
+  immediately and a pending state file settles the session on the next join.
 - Switching worlds ends one session and starts another. The balance is the same.
   The same client replaces its own session; a second live client gets
   `409 already_playing`.

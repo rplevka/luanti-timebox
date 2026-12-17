@@ -69,8 +69,48 @@ do
     assert(h.next_delay() ~= nil, "new session should schedule a heartbeat")
 end
 
--- If the stale restart start fails with a network error, keep the local
--- deadline and retry instead of kicking immediately.
+-- A failed heartbeat due to lost network must stop gameplay immediately.
+do
+    local h = fresh()
+    h.http.queue = {
+        {succeeded = true, code = 201, data = {session_id = "s1", remaining_seconds = 100, heartbeat_seconds = 30}},
+        {succeeded = false, timeout = true},
+    }
+    h.join("kid1")
+    assert(h.next_delay() == 30)
+    h.run_next()
+    assert(#h.kicks == 1, "heartbeat timeout must kick immediately")
+    assert(h.next_delay() == nil, "kicked player must not schedule another heartbeat")
+end
+
+-- A server error on heartbeat must also stop gameplay immediately.
+do
+    local h = fresh()
+    h.http.queue = {
+        {succeeded = true, code = 201, data = {session_id = "s1", remaining_seconds = 100, heartbeat_seconds = 30}},
+        {succeeded = true, code = 503, data = {error = "service_unavailable"}},
+    }
+    h.join("kid1")
+    h.run_next()
+    assert(#h.kicks == 1, "heartbeat server error must kick immediately")
+    assert(h.next_delay() == nil, "kicked player must not schedule another heartbeat")
+end
+
+-- If settling a stale session fails due to network, stop gameplay.
+do
+    local h = fresh()
+    h.http.queue = {
+        {succeeded = true, code = 201, data = {session_id = "s1", remaining_seconds = 100, heartbeat_seconds = 30}},
+        {succeeded = true, code = 410, data = {error = "session_closed", close_reason = "stale"}},
+        {succeeded = false, timeout = true},
+    }
+    h.join("kid1")
+    h.run_next()
+    assert(#h.kicks == 1, "failed stale recovery must kick immediately")
+    assert(h.next_delay() == nil, "kicked player must not schedule another heartbeat")
+end
+
+-- If the stale restart start fails with a network error, stop gameplay.
 do
     local h = fresh()
     h.http.queue = {
@@ -81,8 +121,8 @@ do
     }
     h.join("kid1")
     h.run_next()
-    assert(#h.kicks == 0, "network failure during stale restart must not kick")
-    assert(h.next_delay() ~= nil, "stale restart should schedule a retry")
+    assert(#h.kicks == 1, "network failure during stale restart must kick")
+    assert(h.next_delay() == nil, "kicked stale session must not schedule a retry")
 end
 
 -- Joining and leaving while the start request is in flight must not leave a
