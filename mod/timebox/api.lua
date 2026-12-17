@@ -33,11 +33,17 @@ function M.new(core, http, base_url, token, device_id)
                 end
                 data = parsed
             end
+            local result = type(data) == "table" and data or nil
             if res.code >= 200 and res.code < 300 then
-                callback(data or {}, nil)
+                if data ~= nil and result == nil then
+                    callback(nil, "invalid_response")
+                    return
+                end
+                callback(result or {}, nil)
             else
-                local code = (data and data.error) or ("http_" .. tostring(res.code))
-                callback(data, code)
+                local code = (result and result.error)
+                    or ("http_" .. tostring(res.code))
+                callback(result, code)
             end
         end)
     end

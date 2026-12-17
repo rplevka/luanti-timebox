@@ -77,3 +77,29 @@ timeout_api.heartbeat("s1", "kid1", function(result, err)
     assert(result == nil)
     assert(err == "timeout")
 end)
+
+local scalar_error_http = {
+    fetch = function(request, callback)
+        callback({succeeded = true, code = 403, data = 403})
+    end,
+}
+local scalar_error_api = Api.new(core, scalar_error_http, "http://nas:8088", "tok")
+local scalar_result = "unset"
+local scalar_err = "unset"
+scalar_error_api.start("kid1", "c1", "w1", function(result, err)
+    scalar_result = result
+    scalar_err = err
+end)
+assert(scalar_result == nil)
+assert(scalar_err == "http_403")
+
+local scalar_success_http = {
+    fetch = function(request, callback)
+        callback({succeeded = true, code = 200, data = 42})
+    end,
+}
+local scalar_success_api = Api.new(core, scalar_success_http, "http://nas:8088", "tok")
+scalar_success_api.heartbeat("s1", "kid1", function(result, err)
+    assert(result == nil)
+    assert(err == "invalid_response")
+end)
