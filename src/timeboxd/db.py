@@ -50,7 +50,9 @@ CREATE TABLE IF NOT EXISTS sessions (
     charged_seconds   INTEGER NOT NULL DEFAULT 0,
     allowance_seconds INTEGER NOT NULL DEFAULT 0,
     close_reason      TEXT,
-    world_name        TEXT
+    world_name        TEXT,
+    time_mode         TEXT NOT NULL DEFAULT 'real',
+    last_reported_elapsed_seconds INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_session_per_kid
@@ -95,6 +97,15 @@ CREATE TABLE IF NOT EXISTS mqtt_settings (
 );
 
 INSERT OR IGNORE INTO mqtt_settings (id, updated_at) VALUES (1, 0);
+
+CREATE TABLE IF NOT EXISTS play_settings (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    time_mode  TEXT NOT NULL DEFAULT 'real' CHECK (time_mode IN ('real', 'game')),
+    updated_at INTEGER NOT NULL
+);
+
+INSERT OR IGNORE INTO play_settings (id, time_mode, updated_at)
+VALUES (1, 'real', 0);
 """
 
 
@@ -107,9 +118,25 @@ class Database:
         if path != ":memory:":
             self._conn.execute("PRAGMA journal_mode = WAL")
 
+    def _migrate_sessions(self) -> None:
+        columns = {
+            row["name"]
+            for row in self._conn.execute("PRAGMA table_info(sessions)").fetchall()
+        }
+        if "time_mode" not in columns:
+            self._conn.execute(
+                "ALTER TABLE sessions ADD COLUMN time_mode TEXT NOT NULL DEFAULT 'real'"
+            )
+        if "last_reported_elapsed_seconds" not in columns:
+            self._conn.execute(
+                "ALTER TABLE sessions ADD COLUMN "
+                "last_reported_elapsed_seconds INTEGER NOT NULL DEFAULT 0"
+            )
+
     def initialize(self) -> None:
         with self._lock:
             self._conn.executescript(SCHEMA)
+            self._migrate_sessions()
 
     @contextmanager
     def read(self) -> Iterator[sqlite3.Connection]:

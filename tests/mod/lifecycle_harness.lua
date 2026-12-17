@@ -16,8 +16,17 @@ function M.new()
         chats = {},
         jobs = {},
         now_us = 1000,
+        wall_now = 1000000,
         data_dir = "/tmp/timebox-lifecycle",
     }
+
+    local original_os_time = os.time
+    os.time = function(t)
+        if t == nil then
+            return harness.wall_now
+        end
+        return original_os_time(t)
+    end
 
     core.request_http_api = function()
         return harness.http
@@ -131,6 +140,7 @@ function M.new()
                     job:cancel()
                 else
                     harness.now_us = harness.now_us + math.floor(job.delay * 1000000)
+                    harness.wall_now = harness.wall_now + math.floor(job.delay)
                     job.fn()
                     return job
                 end

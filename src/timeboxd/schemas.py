@@ -13,6 +13,7 @@ class StartSessionRequest(BaseModel):
 class HeartbeatRequest(BaseModel):
     luanti_name: str = Field(min_length=1, max_length=64)
     device_id: str | None = Field(default=None, min_length=1, max_length=128)
+    reported_elapsed_seconds: int | None = Field(default=None, ge=0)
 
 
 class EndSessionRequest(BaseModel):
@@ -76,4 +77,8 @@ class MqttSettingsRequest(BaseModel):
     discovery_prefix: str = "homeassistant"
     base_topic: str = "luanti-timebox"
     client_id: str = ""
+
+
+class PlaySettingsRequest(BaseModel):
+    time_mode: str
 

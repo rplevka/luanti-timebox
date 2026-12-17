@@ -54,6 +54,19 @@ The service stores data in `./data/timebox.db`. Back it up with:
 sqlite3 data/timebox.db ".backup 'data/timebox-$(date +%F).db'"
 ```
 
+## Playtime clock
+
+On **Administrate -> Playtime clock**, choose the time source:
+
+- **Real time (wall clock)** (default): the countdown and allowance use real
+  elapsed seconds. Accelerating Luanti game time does not speed them up.
+- **In-game time (follows Luanti speed)**: the mod reports its in-game clock
+  and the service charges that elapsed time.
+
+The mode is stored with each session when it starts, so changing it does not
+alter a session already in progress. Update the mod on the Fedora computers to
+`v0.3.0` or newer so it honors the server setting.
+
 ## MQTT / Home Assistant
 
 Configure the broker on **Administrate -> MQTT / Home Assistant**:
@@ -192,9 +205,11 @@ that, upload the release zip to <https://content.luanti.org/> after the release.
 - The service resolves the name through `kid_names` and starts a session against
   that child's balance. It records the session's allowance.
 - The mod heartbeats every 30 seconds, or sooner when less than 30 seconds
-  remain. The service measures elapsed time from its own clock.
+  remain. In real-time mode the service measures elapsed time from its own
+  clock; in game-clock mode it charges the elapsed time reported by the mod.
 - The HUD shows a live countdown. Under 10 minutes it turns soft red; in the
-  last minute it pulses red and white.
+  last minute it pulses red and white. Real-time mode uses wall-clock time;
+  game-clock mode follows Luanti's accelerated clock.
 - At zero, the service returns `stop` and the mod kicks the player.
 - On leave, the mod sends a final `end` with its monotonic elapsed time.
 - If the service is unreachable at join, the mod refuses to start. If the

@@ -142,3 +142,35 @@ do
     assert(h.http.requests[#h.http.requests].url:match("/end$"), "last request must be end")
     assert(h.next_delay() == nil, "no heartbeat should be scheduled for an offline player")
 end
+
+-- Real-time mode reports wall-clock elapsed even when the Luanti game clock is
+-- accelerated.
+do
+    local h = fresh()
+    h.http.queue = {
+        {succeeded = true, code = 201, data = {session_id = "s1", remaining_seconds = 100, heartbeat_seconds = 30, time_mode = "real"}},
+        {succeeded = true, code = 200, data = {remaining_seconds = 70, stop = false, time_mode = "real"}},
+    }
+    h.join("kid1")
+    h.now_us = h.now_us + 999 * 1000000
+    h.run_next()
+    local heartbeat = h.http.requests[2]
+    assert(heartbeat.url:match("/heartbeat$"), "expected heartbeat request")
+    assert(heartbeat.data.reported_elapsed_seconds == 30,
+        "real mode must report wall elapsed, got " .. tostring(heartbeat.data.reported_elapsed_seconds))
+end
+
+-- Game-clock mode reports the accelerated game-clock elapsed time.
+do
+    local h = fresh()
+    h.http.queue = {
+        {succeeded = true, code = 201, data = {session_id = "s1", remaining_seconds = 100, heartbeat_seconds = 30, time_mode = "game"}},
+        {succeeded = true, code = 200, data = {remaining_seconds = 20, stop = false, time_mode = "game"}},
+    }
+    h.join("kid1")
+    h.now_us = h.now_us + 50 * 1000000
+    h.run_next()
+    local heartbeat = h.http.requests[2]
+    assert(heartbeat.data.reported_elapsed_seconds == 80,
+        "game mode must report game elapsed, got " .. tostring(heartbeat.data.reported_elapsed_seconds))
+end

@@ -17,6 +17,7 @@ from .errors import ApiError
 from .ledger import verify_balances
 from .mqtt import MqttManager
 from .routes import admin, auth, credits, mqtt, play, users
+from .routes import settings as settings_routes
 from .sessions import reap_stale_sessions
 from .settings_cipher import SettingsCipher
 
@@ -118,4 +119,5 @@ def create_app(
     app.include_router(auth.router)
     app.include_router(users.router)
     app.include_router(mqtt.router)
+    app.include_router(settings_routes.router)
     return app

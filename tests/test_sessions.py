@@ -15,9 +15,13 @@ def test_start_creates_session_and_returns_balance(db, settings, kid_id):
         started = start_session(conn, settings, "kid1", "client-a", "world-a", 1000)
         assert started.remaining_seconds == 600
         assert started.heartbeat_seconds == 30
-        row = conn.execute("SELECT client_id, close_reason FROM sessions").fetchone()
+        assert started.time_mode == "real"
+        row = conn.execute(
+            "SELECT client_id, close_reason, time_mode FROM sessions"
+        ).fetchone()
         assert row["client_id"] == "client-a"
         assert row["close_reason"] is None
+        assert row["time_mode"] == "real"
 
 
 def test_start_unknown_player_returns_403(db, settings):
@@ -121,6 +125,146 @@ def test_credit_during_session_extends_allowance(db, settings, kid_id):
         second = heartbeat_session(conn, settings, started.session_id, "kid1", 1120)
         assert second.remaining_seconds == 0
         assert second.stop is True
+
+
+def test_real_mode_heartbeat_ignores_client_reported_elapsed(db, settings, kid_id):
+    with db.transaction() as conn:
+        credit(conn, kid_id, 600, "test", "key-1", 1000)
+        started = start_session(conn, settings, "kid1", "client-a", None, 1000)
+        result = heartbeat_session(
+            conn,
+            settings,
+            started.session_id,
+            "kid1",
+            1030,
+            reported_elapsed_seconds=300,
+        )
+        assert result.remaining_seconds == 570
+        assert result.time_mode == "real"
+        assert get_balance(conn, kid_id) == 570
+
+
+def test_game_mode_heartbeat_charges_reported_elapsed_not_wall_clock(
+    db, settings, kid_id
+):
+    with db.transaction() as conn:
+        credit(conn, kid_id, 600, "test", "key-1", 1000)
+        conn.execute(
+            "UPDATE play_settings SET time_mode = 'game' WHERE id = 1"
+        )
+        started = start_session(conn, settings, "kid1", "client-a", None, 1000)
+        assert started.time_mode == "game"
+        first = heartbeat_session(
+            conn,
+            settings,
+            started.session_id,
+            "kid1",
+            1300,
+            reported_elapsed_seconds=30,
+        )
+        assert first.remaining_seconds == 570
+        assert first.time_mode == "game"
+        second = heartbeat_session(
+            conn,
+            settings,
+            started.session_id,
+            "kid1",
+            1600,
+            reported_elapsed_seconds=120,
+        )
+        assert second.remaining_seconds == 480
+        assert get_balance(conn, kid_id) == 480
+
+
+def test_game_mode_end_charges_reported_elapsed(db, settings, kid_id):
+    with db.transaction() as conn:
+        credit(conn, kid_id, 600, "test", "key-1", 1000)
+        conn.execute(
+            "UPDATE play_settings SET time_mode = 'game' WHERE id = 1"
+        )
+        started = start_session(conn, settings, "kid1", "client-a", None, 1000)
+        heartbeat_session(
+            conn,
+            settings,
+            started.session_id,
+            "kid1",
+            1030,
+            reported_elapsed_seconds=30,
+        )
+        ended = end_session(
+            conn, settings, started.session_id, "kid1", 50, 1500
+        )
+        assert ended.charged_seconds == 50
+        assert ended.remaining_seconds == 550
+        assert get_balance(conn, kid_id) == 550
+
+
+def test_game_mode_reaper_does_not_charge_wall_clock_grace(db, settings, kid_id):
+    from timeboxd.sessions import reap_stale_sessions
+
+    with db.transaction() as conn:
+        credit(conn, kid_id, 600, "test", "key-1", 1000)
+        conn.execute(
+            "UPDATE play_settings SET time_mode = 'game' WHERE id = 1"
+        )
+        started = start_session(conn, settings, "kid1", "client-a", None, 1000)
+        heartbeat_session(
+            conn,
+            settings,
+            started.session_id,
+            "kid1",
+            1030,
+            reported_elapsed_seconds=30,
+        )
+        assert reap_stale_sessions(conn, settings, 1121) == 1
+        row = conn.execute(
+            "SELECT close_reason, charged_seconds FROM sessions WHERE id=?",
+            (started.session_id,),
+        ).fetchone()
+        assert row["close_reason"] == "stale"
+        assert row["charged_seconds"] == 30
+        settled = end_session(
+            conn, settings, started.session_id, "kid1", 70, 1200
+        )
+        assert settled.charged_seconds == 70
+        assert get_balance(conn, kid_id) == 530
+
+
+def test_game_mode_heartbeat_without_report_falls_back_to_wall_time(
+    db, settings, kid_id
+):
+    with db.transaction() as conn:
+        credit(conn, kid_id, 600, "test", "key-1", 1000)
+        conn.execute(
+            "UPDATE play_settings SET time_mode = 'game' WHERE id = 1"
+        )
+        started = start_session(conn, settings, "kid1", "client-a", None, 1000)
+        first = heartbeat_session(
+            conn, settings, started.session_id, "kid1", 1030
+        )
+        assert first.remaining_seconds == 570
+        second = heartbeat_session(
+            conn,
+            settings,
+            started.session_id,
+            "kid1",
+            1060,
+            reported_elapsed_seconds=60,
+        )
+        assert second.remaining_seconds == 540
+        assert get_balance(conn, kid_id) == 540
+
+
+def test_real_mode_late_end_caps_report_to_wall_time(db, settings, kid_id):
+    from timeboxd.sessions import reap_stale_sessions
+
+    with db.transaction() as conn:
+        credit(conn, kid_id, 600, "test", "key-1", 1000)
+        started = start_session(conn, settings, "kid1", "client-a", None, 1000)
+        reap_stale_sessions(conn, settings, 1091)
+        result = end_session(conn, settings, started.session_id, "kid1", 300, 1200)
+        assert result.charged_seconds == 200
+        assert get_balance(conn, kid_id) == 400
 
 
 def test_end_works_for_inactive_kid(db, settings, kid_id):

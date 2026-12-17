@@ -15,7 +15,46 @@ def test_start_endpoint_returns_session(client, settings, kid):
     body = resp.json()
     assert body["remaining_seconds"] == 600
     assert body["heartbeat_seconds"] == 30
+    assert body["time_mode"] == "real"
     assert body["session_id"]
+
+
+def test_game_time_mode_uses_reported_elapsed_on_heartbeat(
+    client, settings, kid, clock
+):
+    updated = client.put(
+        "/api/admin/play-settings",
+        headers=auth(settings.admin_token),
+        json={"time_mode": "game"},
+    )
+    assert updated.status_code == 200
+    started = client.post(
+        "/v1/play/sessions",
+        headers=auth(settings.mod_token),
+        json={"luanti_name": "kid1", "client_id": "c1"},
+    )
+    assert started.status_code == 201
+    body = started.json()
+    assert body["time_mode"] == "game"
+    clock.advance(300)
+    heartbeat = client.post(
+        f"/v1/play/sessions/{body['session_id']}/heartbeat",
+        headers=auth(settings.mod_token),
+        json={"luanti_name": "kid1", "reported_elapsed_seconds": 20},
+    )
+    assert heartbeat.status_code == 200
+    assert heartbeat.json() == {
+        "remaining_seconds": 580,
+        "stop": False,
+        "time_mode": "game",
+    }
+    clock.advance(300)
+    heartbeat = client.post(
+        f"/v1/play/sessions/{body['session_id']}/heartbeat",
+        headers=auth(settings.mod_token),
+        json={"luanti_name": "kid1", "reported_elapsed_seconds": 60},
+    )
+    assert heartbeat.json()["remaining_seconds"] == 540
 
 
 def test_start_unknown_name_returns_403(client, settings):

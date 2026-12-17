@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from .config import Settings
 from .errors import ApiError
 from .ledger import charge_usage, get_balance
+from .play_settings import get_time_mode
 
 
 @dataclass(frozen=True)
@@ -14,18 +15,42 @@ class StartResult:
     session_id: str
     remaining_seconds: int
     heartbeat_seconds: int
+    time_mode: str = "real"
 
 
 @dataclass(frozen=True)
 class HeartbeatResult:
     remaining_seconds: int
     stop: bool
+    time_mode: str = "real"
 
 
 @dataclass(frozen=True)
 class EndResult:
     remaining_seconds: int
     charged_seconds: int
+
+
+def _session_time_mode(session: sqlite3.Row) -> str:
+    try:
+        mode = session["time_mode"]
+    except (IndexError, KeyError):
+        return "real"
+    return "game" if mode == "game" else "real"
+
+
+def _game_mode_elapsed(
+    session: sqlite3.Row,
+    reported_elapsed_seconds: int | None,
+    now: int,
+) -> tuple[int, int]:
+    last_reported = int(session["last_reported_elapsed_seconds"])
+    if reported_elapsed_seconds is None:
+        elapsed = max(0, now - int(session["last_heartbeat_at"]))
+        return elapsed, last_reported + elapsed
+    reported = max(0, int(reported_elapsed_seconds))
+    elapsed = max(0, reported - last_reported)
+    return elapsed, max(last_reported, reported)
 
 
 def _resolve_kid(
@@ -68,7 +93,10 @@ def _close_session(
     reason: str,
 ) -> None:
     elapsed = max(0, now - int(session["last_heartbeat_at"]))
-    grace = min(elapsed, settings.reaper_grace_seconds)
+    if _session_time_mode(session) == "game":
+        grace = 0
+    else:
+        grace = min(elapsed, settings.reaper_grace_seconds)
     charged = charge_usage(conn, session["kid_id"], grace, session["id"], now)
     conn.execute(
         "UPDATE sessions SET ended_at = ?, close_reason = ?, "
@@ -101,14 +129,26 @@ def start_session(
         raise ApiError(403, "no_time")
 
     session_id = uuid.uuid4().hex
+    time_mode = get_time_mode(conn)
     conn.execute(
         "INSERT INTO sessions "
         "(id, kid_id, client_id, started_at, last_heartbeat_at, "
-        "charged_seconds, allowance_seconds, world_name) "
-        "VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
-        (session_id, kid_id, client_id, now, now, balance, world_name),
+        "charged_seconds, allowance_seconds, world_name, time_mode) "
+        "VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)",
+        (
+            session_id,
+            kid_id,
+            client_id,
+            now,
+            now,
+            balance,
+            world_name,
+            time_mode,
+        ),
     )
-    return StartResult(session_id, balance, settings.heartbeat_seconds)
+    return StartResult(
+        session_id, balance, settings.heartbeat_seconds, time_mode
+    )
 
 
 def heartbeat_session(
@@ -118,6 +158,7 @@ def heartbeat_session(
     luanti_name: str,
     now: int,
     device_id: str | None = None,
+    reported_elapsed_seconds: int | None = None,
 ) -> HeartbeatResult:
     session = conn.execute(
         "SELECT * FROM sessions WHERE id = ?", (session_id,)
@@ -132,8 +173,15 @@ def heartbeat_session(
             410, "session_closed", close_reason=session["close_reason"]
         )
 
+    time_mode = _session_time_mode(session)
     balance = get_balance(conn, kid_id)
-    elapsed = max(0, now - int(session["last_heartbeat_at"]))
+    if time_mode == "game":
+        elapsed, last_reported = _game_mode_elapsed(
+            session, reported_elapsed_seconds, now
+        )
+    else:
+        elapsed = max(0, now - int(session["last_heartbeat_at"]))
+        last_reported = int(session["last_reported_elapsed_seconds"])
     charged = charge_usage(conn, kid_id, min(elapsed, balance), session_id, now)
     remaining = balance - charged
     new_charged = int(session["charged_seconds"]) + charged
@@ -142,10 +190,10 @@ def heartbeat_session(
     )
     conn.execute(
         "UPDATE sessions SET last_heartbeat_at = ?, charged_seconds = ?, "
-        "allowance_seconds = ? WHERE id = ?",
-        (now, new_charged, new_allowance, session_id),
+        "allowance_seconds = ?, last_reported_elapsed_seconds = ? WHERE id = ?",
+        (now, new_charged, new_allowance, last_reported, session_id),
     )
-    return HeartbeatResult(remaining, remaining <= 0)
+    return HeartbeatResult(remaining, remaining <= 0, time_mode)
 
 
 def settle_closed_session(
@@ -164,10 +212,22 @@ def settle_closed_session(
         return EndResult(balance, charged_so_far)
 
     reported = max(0, int(reported_elapsed_seconds))
+    last_reported = int(session["last_reported_elapsed_seconds"])
+    if reported <= last_reported:
+        return EndResult(balance, charged_so_far)
     allowance = int(session["allowance_seconds"])
     close_reason = session["close_reason"]
-    if close_reason == "stale":
-        target = min(reported, allowance)
+    mode = _session_time_mode(session)
+    if mode == "game":
+        if close_reason == "stale":
+            target = min(reported, allowance)
+        elif close_reason == "replaced":
+            target = min(reported, allowance)
+        else:
+            return EndResult(balance, charged_so_far)
+    elif close_reason == "stale":
+        wall_elapsed = max(0, now - int(session["started_at"]))
+        target = min(reported, wall_elapsed, allowance)
     elif close_reason == "replaced":
         target = min(reported, int(ended_at) - int(session["started_at"]), allowance)
     else:
@@ -176,11 +236,11 @@ def settle_closed_session(
     unbilled = max(0, target - charged_so_far)
     charged = charge_usage(conn, session["kid_id"], unbilled, session["id"], now)
     new_charged = charged_so_far + charged
-    if charged:
-        conn.execute(
-            "UPDATE sessions SET charged_seconds = ? WHERE id = ?",
-            (new_charged, session["id"]),
-        )
+    conn.execute(
+        "UPDATE sessions SET charged_seconds = ?, "
+        "last_reported_elapsed_seconds = ? WHERE id = ?",
+        (new_charged, reported, session["id"]),
+    )
     return EndResult(get_balance(conn, session["kid_id"]), new_charged)
 
 
@@ -233,13 +293,21 @@ def end_session(
         )
 
     balance = get_balance(conn, kid_id)
-    elapsed = max(0, now - int(session["last_heartbeat_at"]))
+    time_mode = _session_time_mode(session)
+    if time_mode == "game":
+        elapsed, last_reported = _game_mode_elapsed(
+            session, reported_elapsed_seconds, now
+        )
+    else:
+        elapsed = max(0, now - int(session["last_heartbeat_at"]))
+        last_reported = int(session["last_reported_elapsed_seconds"])
     charged = charge_usage(conn, kid_id, min(elapsed, balance), session_id, now)
     remaining = balance - charged
     new_charged = int(session["charged_seconds"]) + charged
     conn.execute(
         "UPDATE sessions SET ended_at = ?, close_reason = 'ended', "
-        "last_heartbeat_at = ?, charged_seconds = ? WHERE id = ?",
-        (now, now, new_charged, session_id),
+        "last_heartbeat_at = ?, charged_seconds = ?, "
+        "last_reported_elapsed_seconds = ? WHERE id = ?",
+        (now, now, new_charged, last_reported, session_id),
     )
     return EndResult(remaining, new_charged)

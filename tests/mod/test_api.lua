@@ -35,14 +35,17 @@ assert(http.requests[1].data.client_id == "c1")
 assert(http.requests[1].data.device_id == "kuba-pc")
 assert(http.requests[1].timeout == 5)
 
+-- Heartbeat requests carry the mod-side elapsed time so the service can use
+-- it when the game clock mode is enabled.
 http.requests = {}
-api.heartbeat("s1", "kid1", function(result, err)
+api.heartbeat("s1", "kid1", 17, function(result, err)
     assert(err == nil)
     assert(result.remaining_seconds == 600)
 end)
 assert(http.requests[1].url == "http://nas:8088/v1/play/sessions/s1/heartbeat")
 assert(http.requests[1].data.luanti_name == "kid1")
 assert(http.requests[1].data.device_id == "kuba-pc")
+assert(http.requests[1].data.reported_elapsed_seconds == 17)
 
 http.requests = {}
 api.finish("s1", "kid1", 42, function(result, err)
@@ -62,7 +65,7 @@ local closed_http = {
     end,
 }
 local closed_api = Api.new(core, closed_http, "http://nas:8088", "tok")
-closed_api.heartbeat("s1", "kid1", function(result, err)
+closed_api.heartbeat("s1", "kid1", nil, function(result, err)
     assert(err == "session_closed")
     assert(result.close_reason == "stale")
 end)
@@ -73,7 +76,7 @@ local timeout_http = {
     end,
 }
 local timeout_api = Api.new(core, timeout_http, "http://nas:8088", "tok")
-timeout_api.heartbeat("s1", "kid1", function(result, err)
+timeout_api.heartbeat("s1", "kid1", nil, function(result, err)
     assert(result == nil)
     assert(err == "timeout")
 end)
@@ -99,7 +102,7 @@ local scalar_success_http = {
     end,
 }
 local scalar_success_api = Api.new(core, scalar_success_http, "http://nas:8088", "tok")
-scalar_success_api.heartbeat("s1", "kid1", function(result, err)
+scalar_success_api.heartbeat("s1", "kid1", nil, function(result, err)
     assert(result == nil)
     assert(err == "invalid_response")
 end)

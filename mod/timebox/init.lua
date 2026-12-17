@@ -52,13 +52,16 @@ local schedule
 local heartbeat
 local recover_stale
 
-local function now_us()
-    return core.get_us_time()
+local function now_us(session)
+    if session and session.time_mode == "game" then
+        return core.get_us_time()
+    end
+    return os.time() * 1000000
 end
 
 local function elapsed_seconds(session)
     return math.max(
-        0, math.floor((now_us() - session.started_us) / 1000000)
+        0, math.floor((now_us(session) - session.started_us) / 1000000)
     )
 end
 
@@ -76,7 +79,7 @@ end
 
 local function remaining_seconds(session)
     return math.max(
-        0, math.ceil((session.deadline_us - now_us()) / 1000000)
+        0, math.ceil((session.deadline_us - now_us(session)) / 1000000)
     )
 end
 
@@ -141,7 +144,7 @@ function heartbeat(name)
     end
     session.heartbeat_job = nil
     persist(name, session)
-    api.heartbeat(session.session_id, name, function(result, err)
+    api.heartbeat(session.session_id, name, elapsed_seconds(session), function(result, err)
         local current = players[name]
         if not current or current.session_id ~= session.session_id then
             return
@@ -149,9 +152,9 @@ function heartbeat(name)
 
         if err == nil then
             current.remaining = result.remaining_seconds
-            current.deadline_us = now_us() + result.remaining_seconds * 1000000
+            current.deadline_us = now_us(current) + result.remaining_seconds * 1000000
             persist(name, current)
-            UI.update_hud(name, result.remaining_seconds)
+            UI.update_hud(name, result.remaining_seconds, current.time_mode)
             if result.stop then
                 kick(name, "Time's up. Ask a parent to add minutes.")
                 return
@@ -243,11 +246,12 @@ end
 local function on_started(name, result)
     local session = {
         session_id = result.session_id,
-        started_us = now_us(),
-        deadline_us = now_us() + result.remaining_seconds * 1000000,
+        time_mode = result.time_mode == "game" and "game" or "real",
         remaining = result.remaining_seconds,
         heartbeat_job = nil,
     }
+    session.started_us = now_us(session)
+    session.deadline_us = now_us(session) + result.remaining_seconds * 1000000
 
     if not online(name) then
         end_session(name, session)
@@ -256,7 +260,7 @@ local function on_started(name, result)
 
     players[name] = session
     persist(name, session)
-    UI.update_hud(name, result.remaining_seconds)
+    UI.update_hud(name, result.remaining_seconds, session.time_mode)
     schedule(name)
 end
 

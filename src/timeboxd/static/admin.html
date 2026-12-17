@@ -438,6 +438,23 @@
             <div><h2>System settings</h2><p class="muted">MQTT / Home Assistant and the people who can sign in.</p></div>
           </div>
           <div class="admin-grid">
+            <section class="card" aria-labelledby="play-settings-title">
+              <h2 id="play-settings-title">Playtime clock</h2>
+              <p class="muted">Choose what drives the countdown and allowance. Real time ignores accelerated Luanti game time.</p>
+              <form id="play-settings-form" class="form-grid">
+                <label class="full">Time source
+                  <select id="time-mode">
+                    <option value="real">Real time (wall clock)</option>
+                    <option value="game">In-game time (follows Luanti speed)</option>
+                  </select>
+                </label>
+                <div class="form-actions full">
+                  <button class="btn-primary" type="submit">Save time source</button>
+                </div>
+                <p id="play-settings-message" class="muted full" role="status" aria-live="polite"></p>
+              </form>
+            </section>
+
             <details id="mqtt-panel" class="card">
               <summary>MQTT / Home Assistant</summary>
               <form id="mqtt-form">
@@ -514,6 +531,8 @@
     const createUserForm = document.querySelector('#create-user-form');
     const mqttStatus = document.querySelector('#mqtt-status');
     const mqttMessage = document.querySelector('#mqtt-message');
+    const playSettingsForm = document.querySelector('#play-settings-form');
+    const playSettingsMessage = document.querySelector('#play-settings-message');
     const sessionTokenKey = 'auth-token';
     let authToken = sessionStorage.getItem(sessionTokenKey) || '';
     let currentUser = null;
@@ -858,6 +877,38 @@
       }
     });
 
+    async function loadPlaySettings() {
+      if (!isAdmin()) return;
+      try {
+        const data = await api('/api/admin/play-settings');
+        document.querySelector('#time-mode').value = data.time_mode === 'game' ? 'game' : 'real';
+        playSettingsMessage.textContent = '';
+        playSettingsMessage.className = 'muted full';
+      } catch (error) {
+        playSettingsMessage.textContent = error.message;
+        playSettingsMessage.className = 'danger full';
+      }
+    }
+
+    playSettingsForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!isAdmin()) return;
+      try {
+        const result = await api('/api/admin/play-settings', {
+          method: 'PUT',
+          body: JSON.stringify({ time_mode: document.querySelector('#time-mode').value }),
+        });
+        document.querySelector('#time-mode').value = result.time_mode;
+        playSettingsMessage.textContent = result.time_mode === 'real'
+          ? 'Saved. Countdown uses real time.'
+          : 'Saved. Countdown follows the in-game clock.';
+        playSettingsMessage.className = 'muted full';
+      } catch (error) {
+        playSettingsMessage.textContent = error.message;
+        playSettingsMessage.className = 'danger full';
+      }
+    });
+
     function renderMqttStatus(status) {
       if (!status || !status.connected) {
         mqttStatus.className = status && status.last_error ? 'error' : 'muted';
@@ -950,6 +1001,7 @@
       if (section === 'kids') {
         loadKids();
       } else if (section === 'administrate') {
+        loadPlaySettings();
         loadMqttSettings();
         loadUsers();
       } else if (section === 'profile') {

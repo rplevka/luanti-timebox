@@ -29,6 +29,11 @@ verified here.
     "Ask a parent to set up your Luanti account."
 13. Disable the mod or use a world without it. Confirm that this is expected:
     there is no enforcement without the mod.
+14. Set **Administrate -> Playtime clock** to **Real time**, join, and
+    accelerate in-game time. Confirm the HUD countdown still drops once per
+    real second and the balance drops at real-time pace.
+15. Switch to **In-game time**, rejoin, and accelerate in-game time again.
+    Confirm the countdown and balance follow the accelerated clock.
 
 Environment note: the OpenCode container cannot run a Luanti client, so steps
 1-13 are handed to the parent for the Fedora verification run. The Lua sources

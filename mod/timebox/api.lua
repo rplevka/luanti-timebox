@@ -56,10 +56,12 @@ function M.new(core, http, base_url, token, device_id)
         }, callback)
     end
 
-    function self.heartbeat(session_id, luanti_name, callback)
-        request("POST", "/v1/play/sessions/" .. session_id .. "/heartbeat", {
-            luanti_name = luanti_name,
-        }, callback)
+    function self.heartbeat(session_id, luanti_name, reported_elapsed_seconds, callback)
+        local payload = {luanti_name = luanti_name}
+        if reported_elapsed_seconds ~= nil then
+            payload.reported_elapsed_seconds = reported_elapsed_seconds
+        end
+        request("POST", "/v1/play/sessions/" .. session_id .. "/heartbeat", payload, callback)
     end
 
     function self.finish(session_id, luanti_name, reported_elapsed_seconds, callback)

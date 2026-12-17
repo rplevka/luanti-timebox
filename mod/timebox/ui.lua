@@ -42,6 +42,13 @@ local function apply_hud(player, state, remaining)
     end
 end
 
+local function now_us(state)
+    if state.time_mode == "game" then
+        return core.get_us_time()
+    end
+    return os.time() * 1000000
+end
+
 local function tick(name)
     local state = states[name]
     if not state then
@@ -54,7 +61,7 @@ local function tick(name)
     end
 
     local remaining = math.max(
-        0, math.floor((state.deadline_us - core.get_us_time()) / 1000000)
+        0, math.floor((state.deadline_us - now_us(state)) / 1000000)
     )
     state.remaining = remaining
 
@@ -76,7 +83,7 @@ local function tick(name)
     state.job = job
 end
 
-function M.update_hud(name, remaining)
+function M.update_hud(name, remaining, time_mode)
     local player = core.get_player_by_name(name)
     if not player then
         return
@@ -94,8 +101,9 @@ function M.update_hud(name, remaining)
         states[name] = state
     end
 
+    state.time_mode = time_mode == "game" and "game" or "real"
     state.remaining = math.max(0, math.floor(remaining))
-    state.deadline_us = core.get_us_time() + state.remaining * 1000000
+    state.deadline_us = now_us(state) + state.remaining * 1000000
     state.pulse = false
 
     if state.remaining > 300 then

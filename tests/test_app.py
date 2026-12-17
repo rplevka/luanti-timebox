@@ -34,6 +34,9 @@ def test_admin_page_has_session_and_rename_controls(client):
     assert "active=true" in text
     assert "Rename" in text
     assert "mqtt-form" in text
+    assert "play-settings-form" in text
+    assert "Real time" in text
+    assert "In-game time" in text
     assert "create-user-form" in text
     assert "profile-logout" in text
 

@@ -24,9 +24,9 @@ def test_late_end_stale_charges_reported_elapsed(db, settings, kid_id):
         credit(conn, kid_id, 600, "test", "key-1", 1000)
         started = start_session(conn, settings, "kid1", "client-a", None, 1000)
         reap_stale_sessions(conn, settings, 1091)
-        result = end_session(conn, settings, started.session_id, "kid1", 300, 1200)
-        assert result.charged_seconds == 300
-        assert get_balance(conn, kid_id) == 300
+        result = end_session(conn, settings, started.session_id, "kid1", 180, 1200)
+        assert result.charged_seconds == 180
+        assert get_balance(conn, kid_id) == 420
 
 
 def test_late_end_replaced_capped_at_ended_at(db, settings, kid_id):
@@ -54,10 +54,10 @@ def test_late_end_is_idempotent(db, settings, kid_id):
         credit(conn, kid_id, 600, "test", "key-1", 1000)
         started = start_session(conn, settings, "kid1", "client-a", None, 1000)
         reap_stale_sessions(conn, settings, 1091)
-        first = end_session(conn, settings, started.session_id, "kid1", 300, 1200)
-        second = end_session(conn, settings, started.session_id, "kid1", 300, 1300)
+        first = end_session(conn, settings, started.session_id, "kid1", 180, 1200)
+        second = end_session(conn, settings, started.session_id, "kid1", 180, 1300)
         assert second.charged_seconds == first.charged_seconds
-        assert get_balance(conn, kid_id) == 300
+        assert get_balance(conn, kid_id) == 420
 
 
 def test_settlement_window_expiry_does_not_charge(db, settings, kid_id):

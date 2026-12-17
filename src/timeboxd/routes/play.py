@@ -38,6 +38,7 @@ def start(
         "session_id": result.session_id,
         "remaining_seconds": result.remaining_seconds,
         "heartbeat_seconds": result.heartbeat_seconds,
+        "time_mode": result.time_mode,
     }
 
 
@@ -56,8 +57,13 @@ def heartbeat(
             body.luanti_name,
             request.app.state.clock(),
             device_id=body.device_id,
+            reported_elapsed_seconds=body.reported_elapsed_seconds,
         )
-    return {"remaining_seconds": result.remaining_seconds, "stop": result.stop}
+    return {
+        "remaining_seconds": result.remaining_seconds,
+        "stop": result.stop,
+        "time_mode": result.time_mode,
+    }
 
 
 @router.post("/sessions/{session_id}/end")
